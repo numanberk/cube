@@ -51,6 +51,8 @@ scenes/compete_panel.tscn  class CompetePanel: the Compete screen (6.1): trophie
                            trophy, keep/reset lists (Content.CHAMPIONSHIP); display only, main.gd plays "Finals" meanwhile
 scenes/perk_panel.tscn    class PerkPanel: the trophy perk tree (6.3): a column per Content.PERK_BRANCHES, PerkNodes
                            (scenes/perk_node.tscn) joined by lines; display only, main.gd buys with Game.buy_perk()
+scenes/hall_panel.tscn     class HallPanel (8.6): the Hall of Fame screen (Legacy you'd get, bonus before/after, keep/reset
+                           lists from Content.HALL_OF_FAME); opened from the Compete screen's "Hall of Fame…" button
 scenes/goals_panel.tscn    class GoalsPanel (scripts/ui/goals_panel.gd, %GoalsPanel; top bar's Goals button): tabs Achievements
                            (a card per achievement row: x/y, next tier, bar; "???" for helpers not met), Collection (the
                            Comp Kit's 5 slots: click a slot then a card, click a card, drag onto a slot, Auto; brand sets;
@@ -247,6 +249,7 @@ GOALS=achievements bash tools/screenshot.sh /tmp/shots endgame   # the Goals scr
 TOAST=career bash tools/screenshot.sh /tmp/shots mid              # a small pop: career|achievement|drop|set -> mid_toastcareer.png
 COMPS=running bash tools/screenshot.sh /tmp/shots endgame        # Goals' Competitions tab: register|running|result (8.3b) -> endgame_compsrunning.png
 CHALLENGE=pick bash tools/screenshot.sh /tmp/shots endgame       # the Compete screen's "Next run" column: pick|running (8.4) -> endgame_challengepick.png
+HALL=1 bash tools/screenshot.sh /tmp/shots endgame                # the Hall of Fame screen (8.6) -> endgame_hall.png
 TURNS=1 bash tools/screenshot.sh /tmp/shots mid                   # your own key turns on the main cube + streak (S.7) -> mid_turns.png
 GALLERY=all bash tools/screenshot.sh /tmp/shots                   # the style gallery (V.0): kit | parts | all -> gallery_kit.png
 GALLERY=kit FONT=/path/Rubik.ttf bash tools/screenshot.sh /tmp/shots  # ...with a candidate display font -> gallery_kit_Rubik.png

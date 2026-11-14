@@ -6799,7 +6799,143 @@ func test_championship_save() -> void:
 	old.free()
 
 
-# --- Trophy perk tree (task 6.3) -----------------------------------------------------
+# --- Hall of Fame (task 8.6) ------------------------------------------------------------
+
+func test_hall_of_fame_reset() -> void:
+	var g := new_game()
+	check(not g.is_hall_of_fame_visible() and not g.can_enter_hall_of_fame() and g.enter_hall_of_fame() == 0, "no Hall of Fame before any trophy")
+	# Two championships: 120 trophies in this cycle.
+	g.cheat_add_solves(GameState.solves_for_trophies(1))
+	g.compete()
+	g.cheat_add_solves(GameState.solves_for_trophies(119))
+	var won := g.compete() + 1
+	check(won == 120 and is_equal_approx(g.cycle_trophies, 120.0) and g.is_hall_of_fame_visible(), "trophies won count toward it (%d)" % won)
+	check(g.get_pending_legacy() == 1 and g.can_enter_hall_of_fame(), "√(120 ÷ 100) = 1 Legacy point")
+	var preview := g.get_hall_of_fame_preview()
+	check(preview["gain"] == 1 and is_equal_approx(float(preview["next_at"]), 400.0) and is_equal_approx(float(preview["mult_after"]), g.get_legacy_mult(1)),
+			"the preview: +1, the next point at 400 trophies (%s)" % [preview])
+	# Things it keeps, set up first.
+	g.perks["team_spirit"] = true
+	g.achievements["solves_1"] = true
+	g.collection["pocket_mini"] = 2
+	g.mastery_xp["2x2"] = 5000.0
+	g.competition_medals["local:2x2"] = 3
+	g.challenges_done["one_handed"] = true
+	g.challenge = "small_team"
+	g.next_challenge = "charity_tour"
+	g.puzzles_reached["3x3"] = true
+	g.coach_rules = [GameState.make_coach_rule("always", null, "buy_helper", "friend")]
+	g.stats["taps"] = 77.0
+	g.cheat_add_solves(1e9)
+	g.buy_building("friend")
+	g.venue = "tokyo"
+	g.automation = {"helpers": true, "compete_at": 40}
+	g.golden_glow_left = 5.0
+	var level := g.get_mastery_level("2x2")
+	var achievement_mult := g.get_achievement_mult()
+	var entered: Array[int] = []
+	g.hall_of_fame_entered.connect(func(gain: int) -> void: entered.append(gain))
+	check(g.enter_hall_of_fame() == 1 and entered == [1], "entering gives the Legacy point, with a signal")
+	# What resets.
+	check(g.trophies == 0 and g.perks.is_empty() and g.championships == 0 and g.cycle_trophies == 0.0, "trophies, perks and championships start over")
+	check(g.challenge == "" and g.next_challenge == "" and g.venue == "", "...and the challenge and host city")
+	check(not g.automation.get("helpers", false) and g.get_auto_compete_at() == 40 and g.golden_glow_left == 0.0,
+			"...the auto-buyer switches (Comp Registration's target kept) and a glowing golden sticker")
+	check(g.solves == 0.0 and int(g.buildings["friend"]) == 0 and g.get_unlocked_puzzle_ids() == ["2x2"] and not g.has_won_championship(),
+			"...and the run: no Solves, no helpers, the 2×2 only, the 7×7 locked again")
+	# What stays.
+	check(g.legacy == 1 and g.legacy_won == 1 and g.hall_of_fames == 1, "Legacy is kept")
+	check(g.is_achievement_earned("solves_1") and g.get_collection_stars("pocket_mini") == 2 and g.get_mastery_level("2x2") == level
+			and g.get_competition_medal("local", "2x2") == "gold" and g.is_challenge_done("one_handed") and g.puzzles_reached.has("3x3")
+			and g.coach_rules.size() == 1 and is_equal_approx(float(g.stats["taps"]), 77.0),
+			"achievements, collection, mastery, medals, challenge rewards, music, Coach rules and stats stay")
+	check_near(g.get_legacy_mult(), 1.0 + float(Content.HALL_OF_FAME["bonus_per_point"]), "each Legacy point: +25 % moves")
+	var with_legacy := g.get_puzzle_moves_mult("2x2")
+	g.legacy = 0
+	check_near(with_legacy / g.get_puzzle_moves_mult("2x2"), 1.0 + float(Content.HALL_OF_FAME["bonus_per_point"]), "...on every puzzle's moves")
+	g.legacy = 1
+	# Lifetime things that read the championship count stay (the cycle's count is 0 again).
+	check(g.get_lifetime_championships() == 2 and int(g.get_stats()["championships"]) == 2 and not g.has_won_championship(),
+			"the lifetime championship count stays (2), the cycle's is 0 (%d)" % g.get_lifetime_championships())
+	check_near(g.get_achievement_mult(), achievement_mult, "...so the achievement trophy bonus is kept")
+	check(g.is_track_unlock_reached("championship"), "...and \"Finals\" stays unlocked")
+	# Save.
+	var data := g.get_save_data()
+	var loaded := new_game()
+	loaded.apply_save_data(JSON.parse_string(JSON.stringify(data)), float(data["saved_at"]))
+	check(loaded.legacy == 1 and loaded.hall_of_fames == 1 and loaded.legacy_won == 1, "the Hall of Fame is saved")
+	var bad: Dictionary = JSON.parse_string(JSON.stringify(data))
+	bad["hall_of_fame"] = {"legacy": -3, "won": "x", "count": 2, "cycle_trophies": -5}
+	var damaged := new_game()
+	damaged.apply_save_data(bad, float(data["saved_at"]))
+	check(damaged.legacy == 0 and damaged.legacy_won == 0 and damaged.hall_of_fames == 2 and damaged.cycle_trophies == 0.0, "damaged values are clamped")
+	# A running competition blocks it (the Hall of Fame takes the Competitions perk).
+	var busy := new_game()
+	busy.perks["comp_circuit"] = true
+	busy.cycle_trophies = 200.0
+	busy.competition_now = 1000.0
+	busy.enter_competition("local", "2x2", 1)
+	check(not busy.can_enter_hall_of_fame() and busy.enter_hall_of_fame() == 0 and busy.get_hall_of_fame_preview()["blocked"] == "competition",
+			"no Hall of Fame while a competition runs")
+	busy.free()
+	# v23 -> v24: every trophy won so far counts toward the first Hall of Fame; the championships won are the lifetime count.
+	var v23: Dictionary = JSON.parse_string(JSON.stringify(data))
+	v23["version"] = 23
+	v23.erase("hall_of_fame")
+	v23["stats"].erase("championships_total")
+	v23["championship"]["count"] = 3
+	v23["stats"]["trophies_won"] = 450.0
+	var old := new_game()
+	old.apply_save_data(v23, float(data["saved_at"]))
+	check(old.legacy == 0 and is_equal_approx(old.cycle_trophies, 450.0) and old.get_pending_legacy() == 2
+			and int(old.get_save_data()["version"]) == GameState.SAVE_VERSION, "v23 → v24: no Legacy, all trophies won so far count (450 → 2)")
+	check(old.get_lifetime_championships() == 3 and is_equal_approx(float(old.stats["championships_total"]), 3.0),
+			"...and the 3 championships won are the lifetime count")
+	g.reset_state()
+	check(g.legacy == 0 and g.hall_of_fames == 0, "a wiped save has no Legacy")
+	for game: GameState in [g, loaded, damaged, old]:
+		game.free()
+
+
+## 8.6: the Hall of Fame screen, reached from the Compete screen.
+func test_hall_of_fame_screen() -> void:
+	var game: GameState = root.get_node("Game")
+	game.persistence_enabled = false
+	game.reset_state()
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	main.open_compete()
+	check(not main.compete_panel.hall_button.visible, "no Hall of Fame button before any trophy")
+	main.compete_panel.close()
+	game.cheat_add_solves(GameState.solves_for_trophies(150))
+	game.compete()
+	main._refresh()
+	check(main.compete_button.visible, "the Compete button stays (the way to the Hall of Fame)")
+	main.open_compete()
+	check(main.compete_panel.hall_button.visible, "after trophies: a Hall of Fame button on the Compete screen")
+	main.compete_panel.hall_button.pressed.emit()
+	var hall: HallPanel = main.hall_panel
+	check(hall.visible and _closed(main.compete_panel) and main._overlay_open(), "it opens the Hall of Fame screen")
+	check(hall._gain.text == "+1 Legacy" and not hall._enter.disabled and hall._keep_list.get_child_count() == (Content.HALL_OF_FAME["keeps"] as Array).size(),
+			"it shows the gain and the keep list")
+	check((root.get_node("Audio") as AudioManager).override_track_id == "finals", "the Hall of Fame plays \"Finals\" on (opened from Compete)")
+	main._process(0.016)
+	check(game.auto_compete_held, "auto-Compete waits while the Hall of Fame screen is open")
+	hall._enter.pressed.emit()
+	check(game.legacy == 1 and _closed(hall) and game.trophies == 0, "Enter: Legacy, the screen closes, trophies start over")
+	main._refresh()
+	check(main.compete_button.visible and not game.is_compete_visible(), "a fresh cycle: the Compete button stays (the way back to the Hall of Fame)")
+	main.open_goals(2)
+	var goals = main.goals_panel  # untyped (CLAUDE.md "Testing gotcha")
+	check(goals._stat_values["legacy"].text == "1" and goals._stat_values["hall_of_fames"].text == "1", "Stats: Legacy points and Hall of Fame entries")
+	check(goals._bonus_rows["legacy"].text == "+25 % all moves", "...and the bonus breakdown's Legacy row: %s" % goals._bonus_rows["legacy"].text)
+	goals.close()
+	for i in 8:
+		main.news.advance(10.0)
+	check(main.news.history.any(func(line: String) -> bool: return line.begins_with("Into the Hall of Fame!")), "...with a news line")
+	main.free()
+	game.reset_state()
+
 
 # --- Challenge runs (task 8.4) ---------------------------------------------------------
 
@@ -7271,6 +7407,8 @@ func test_coach_screen() -> void:
 	main.free()
 	game.reset_state()
 
+
+# --- Trophy perk tree (task 6.3) -----------------------------------------------------
 
 ## A game that has won `trophies` trophies in one championship (so perks can be bought).
 func perk_game(trophy_count: int) -> GameState:

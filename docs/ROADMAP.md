@@ -638,11 +638,13 @@ Small tasks; any order, but 7.6 needs a save change. D18 answered (owner, 2026-1
       *(Done 2026-11-14: the Coach perk (60 trophies, after Comp Registration), up to 8 rules in the Auto tab; save v23.
       Shot: `docs/screenshots/8.5-coach/`.)*
 
-- [ ] **8.6 Hall of Fame reset + save version bump (PR) [D12]:** a second prestige layer. Entering the Hall of Fame resets
+- [x] **8.6 Hall of Fame reset + save version bump (PR) [D12]:** a second prestige layer. Entering the Hall of Fame resets
       championships (trophies, the trophy tree except what Legacy perks keep) and everything a championship resets, for
       **Legacy points** (starting formula from total trophies ever earned, for the sim to tune). Keeps achievements,
       collection, mastery and settings. A screen shows exactly what you keep and lose, like Compete.
       *Done when:* tests check what resets and what stays, there's a migration test, and there's a screenshot.
+      *(Done 2026-11-14: Legacy = √(trophies won since the last one ÷ 100), +25 % moves each; save v24. Shot:
+      `docs/screenshots/8.6-hall-of-fame/`.)*
 - [ ] **8.7 Legacy perk tree (PR):** perks as data. The first node automates Compete completely (Revolution Idle's
       "later layers automate earlier ones"), and every branch adds something new to do (new competition tier, new
       challenges, more lab slots), so the second layer isn't just a bigger number (Idle Pins' weak spot).

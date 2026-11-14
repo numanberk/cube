@@ -2,6 +2,42 @@
 
 Newest first. Every session adds an entry: what changed, what's unfinished, notes for the next session.
 
+## 2026-11-14 — Task 8.6: the Hall of Fame (second prestige layer, save v24)
+- **Rules (GameState):** trophies won count toward the Hall of Fame (`cycle_trophies`, from every championship).
+  Entering (`enter_hall_of_fame()`, needs ≥ 1 point) turns them into **Legacy points**: floor(√(trophies won since the
+  last Hall of Fame ÷ 100)) (`Content.HALL_OF_FAME["divisor"]`, a first guess for 8.8: 100 trophies → 1, 400 → 2,
+  2,500 → 5). Each unspent Legacy point is **+25 % all moves**, for good (`get_legacy_mult()`, in
+  `get_puzzle_moves_mult`; unspent because 8.7's Legacy perks will cost them, like trophies).
+- **It resets** trophies, every trophy perk, the championship count (so the 7×7 and Megaminx lock again, and challenges
+  and host cities wait for a championship), the next run's challenge and city, the auto-buyer switches, and the run
+  (`_reset_run()`, now shared with `compete()`). **It keeps** Legacy, achievements, the collection and kit, mastery,
+  Solve Station records, competition medals and a running competition, challenge rewards, Coach rules (they need the
+  perk again), music, stats and settings (`Content.HALL_OF_FAME` keeps/resets, shown on the screen).
+- **Screen:** `scenes/hall_panel.tscn` (class `HallPanel`, `%HallPanel`), like the Compete screen: "+3 Legacy", moves
+  now → after, progress to the next point, the formula, keep/reset lists, "Enter for 3 Legacy". Reached by a **Hall of
+  Fame…** button on the Compete screen (shown once a trophy has been won; the Compete button stays visible after a Hall
+  of Fame so the way back is there). Entering: a "Hall of Fame!" banner, a news line, the screen rebuilds.
+- **Save v24:** `"hall_of_fame": {legacy, won, count, cycle_trophies}`; v23 → v24: no Legacy, and every trophy won so
+  far (`stats.trophies_won`) counts toward the first Hall of Fame.
+- **Not measured:** the bot never enters it; 8.8 picks the target time with the owner and tunes the divisor and bonus.
+- **A lifetime championship count** (`stats.championships_total`, `get_lifetime_championships()`): `championships` and
+  `has_won_championship()` count this Hall of Fame cycle (they gate the 7×7, the Megaminx, challenges and host cities);
+  the lifetime count drives what is kept for good: the achievement trophy bonus, "Finals" in the Jukebox, career
+  moments, the Champion achievements, the Stats tab, achievement drops (D17), and the host-city offer's seed (so each
+  cycle offers new cities). v24's migration starts it at the championships already won.
+- **No Hall of Fame while a competition runs** (it takes the Competitions perk; the screen says to finish it first).
+- Stats: "Legacy points" and "Hall of Fame entries"; the bonus breakdown has a "Legacy points" row.
+- `HALL=1` screenshot option. Tests: `test_hall_of_fame_reset` (what resets and what stays, lifetime count, the
+  competition block, save, damaged, v23 → v24), `test_hall_of_fame_screen` (incl. "Finals" and auto-Compete held
+  while it's open, the Compete button after entering). Screenshot (Graphics Low, to stay under 300 KB):
+  `docs/screenshots/8.6-hall-of-fame/`.
+- **Review fixes (diff-reviewer):** the lifetime count above (the Hall of Fame had taken the achievement bonus,
+  "Finals" and lifetime stats with it); the competition block; auto-Compete held while the Hall screen is open;
+  "Finals" no longer restarts when the Hall opens from Compete; the Compete button no longer flips every refresh;
+  Legacy in the breakdown and stats; tests that couldn't fail; the test section header back in place.
+  **Left as is:** the "own N trophy perks" achievement rows show today's perks (0 after a Hall of Fame), like the
+  "own N helpers" rows after a championship.
+
 ## 2026-11-14 — Task 8.5: Coach rules (save v23)
 - **The Coach perk** (Automation branch, 60 trophies, after Comp Registration) opens **Coach rules** at the bottom of the
   shop's Auto tab: up to 8 rules, each "If <condition> <option> then <action> <option>", picked from menus (D11: no

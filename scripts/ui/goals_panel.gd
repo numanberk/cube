@@ -690,13 +690,14 @@ const STAT_ROWS := [
 	["trophies", "Trophies unspent", "count"], ["hand_solves", "Solve Station solves", "count"],
 	["golden_solved", "Golden Scrambles solved", "count"], ["dailies", "Daily rewards", "count"],
 	["achievements", "Achievements", "ratio"], ["collection", "Collection items", "ratio"],
+	["legacy", "Legacy points", "count"], ["hall_of_fames", "Hall of Fame entries", "count"],
 ]
 
 
 ## 7.12: Game.get_bonus_breakdown()'s rows, named.
 const BONUS_ROWS := [["kit", "Comp Kit"], ["collection", "Rest of the collection"], ["sets", "Brand sets"],
 		["trophies", "Unspent trophies"], ["achievements", "Achievements"], ["perks", "Trophy perks"],
-		["medals", "Competition medals"], ["challenges", "Challenge rewards"], ["venue", "This run's host city"]]
+		["medals", "Competition medals"], ["challenges", "Challenge rewards"], ["venue", "This run's host city"], ["legacy", "Legacy points"]]
 
 
 ## A breakdown row's effects as text: "+8 % 3×3 moves, +2 % tap moves" ("—" for none).

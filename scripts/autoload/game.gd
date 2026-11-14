@@ -27,6 +27,7 @@ signal research_finished(project_id: String)  ## a project's effect counts from 
 signal career_moment(moment_id: String)  ## a Content.CAREER story beat happened, once per player (7.0a)
 signal achievement_earned(achievement_id: String)  ## a Content achievement was earned, once per player (7.1a)
 signal collection_drop(item_id: String, stars: int, source: String)  ## a Cube Collection item dropped (7.3a); stars after it
+signal hall_of_fame_entered(legacy_won: int)     ## 8.6: the second prestige; the UI rebuilds after it
 signal challenge_started(challenge_id: String)    ## 8.4: a run with a rule began (with a championship)
 signal challenge_completed(challenge_id: String)  ## ...and was won: its reward counts from now
 signal challenge_changed                          ## the next run's pick changed, or the running one was given up
@@ -40,7 +41,7 @@ signal golden_expired
 signal golden_finished(success: bool, buff: Dictionary)  ## a hand solve was recorded, edited or deleted (Solve Station)
 
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 23  ## v2 (4.2): parallel puzzles; v3 (4.6): mastery; v4 (5.1): methods; v5 (S.2): solve records;
+const SAVE_VERSION := 24  ## v2 (4.2): parallel puzzles; v3 (4.6): mastery; v4 (5.1): methods; v5 (S.2): solve records;
                           ## v6 (S.6): Golden Scramble timer + active buff; v7 (S.4): algorithm drill records;
                           ## v8 (S.5): daily scramble results + reward; v9 (5.6): Algorithm Lab research;
                           ## v10 (6.2): World Championships (trophies, run Solves, puzzles reached); v11 (6.3): trophy perks;
@@ -50,7 +51,7 @@ const SAVE_VERSION := 23  ## v2 (4.2): parallel puzzles; v3 (4.6): mastery; v4 (
                           ## v19 (8.3a): competitions (the running one, medals, records);
                           ## v20 (8.3b): Competition Circuit is buyable (granted to owners of its child perks);
                           ## v21 (8.4): challenge runs (running, next, done); v22 (8.4b): host cities (venue, next_venue);
-                          ## v23 (8.5): Coach rules
+                          ## v23 (8.5): Coach rules; v24 (8.6): Hall of Fame (Legacy points, the cycle's trophies)
 const AUTOSAVE_INTERVAL := 10.0
 const MAX_OFFLINE_SECONDS := 8.0 * 3600.0  ## the base offline cap; "offline_hours" perks add to it (get_offline_cap_seconds)
 const MIN_OFFLINE_SECONDS := 10.0
@@ -106,6 +107,12 @@ var _collection_stars := 0           ## the stars in `collection`, kept up to da
 var collection_pity: Dictionary = {}  ## misses in a row per drop source, and "rarity": drops in a row below the pity rarity
 var collection_rng := RandomNumberGenerator.new()  ## drops (seeded by tests and the balance bot)
 var kit: Dictionary = {}         ## Comp Kit (7.4a, saved; kept through championships): slot id -> item id (empty slots absent)
+## Hall of Fame (8.6, saved): Legacy points (unspent; each +bonus_per_point all moves), how often it was entered, Legacy
+## ever won, and the trophies won since the last time (what the next one turns into Legacy).
+var legacy := 0
+var legacy_won := 0
+var hall_of_fames := 0
+var cycle_trophies := 0.0
 ## Challenge runs (8.4, saved): the one this run is under ("" = none), the pick for the next run, and the finished ones.
 var challenge := ""
 var next_challenge := ""
@@ -710,6 +717,13 @@ func has_won_championship() -> bool:
 	return championships > 0
 
 
+## World Championships ever won, through every Hall of Fame (8.6). `championships` (and has_won_championship) count this
+## cycle only: they gate what a championship opens (the 7×7 and Megaminx, challenges, host cities); this counts for what
+## is kept for good (the achievement bonus, "Finals", the story, achievements, stats, achievement drops).
+func get_lifetime_championships() -> int:
+	return maxi(championships, int(stats.get("championships_total", 0.0)))
+
+
 # --- World Championship (Phase 6) ------------------------------------------------
 
 ## Trophies a championship gives for this many Solves earned in the run: floor(sqrt(solves / divisor) × gain_mult)
@@ -779,12 +793,31 @@ func compete() -> int:
 	venue = next_venue if get_venue_offer().has(next_venue) else ""  # the new run's host city (8.4b)
 	next_venue = ""
 	trophies += gain
+	stats["championships_total"] = float(get_lifetime_championships() + 1)  # (lifetime, 8.6)
 	championships += 1
 	stats["trophies_won"] = float(stats["trophies_won"]) + gain
 	var run_time := float(stats["run_time"])
 	if run_time > 0.0 and float(stats["run_untimed"]) == 0.0:  # a run that started before v15 has no real time
 		var fastest := float(stats["fastest_championship"])
 		stats["fastest_championship"] = run_time if fastest <= 0.0 else minf(fastest, run_time)
+	cycle_trophies += gain  # toward the Hall of Fame (8.6)
+	_reset_run()
+	if venue != old_venue and golden_glow_left <= 0.0:
+		golden_next = _roll_golden_wait()  # a new city's golden rate counts from the run's first sticker (8.4b)
+	roll_collection_drop("championship")  # before the signal, so the screen rebuilt after it shows the new item
+	championship_won.emit(gain)
+	if finished != "":
+		challenge_completed.emit(finished)
+	if challenge != "":
+		challenge_started.emit(challenge)
+	if persistence_enabled:
+		save_game()
+	return gain
+
+
+## A new run: what a championship (and the Hall of Fame) starts over. Solves, puzzles (back to the 2×2), helpers,
+## upgrades, methods and Lab research, buffs; then the run-start perks.
+func _reset_run() -> void:
 	stats["run_time"] = 0.0
 	stats["run_untimed"] = 0.0
 	solves = 0.0
@@ -812,14 +845,72 @@ func compete() -> int:
 	check_time_tiers(false)  # the new run's slow team doesn't pop "Sub-30" again... until it's really faster
 	_helper_best.clear()
 	check_helper_times(false)
-	if venue != old_venue and golden_glow_left <= 0.0:
-		golden_next = _roll_golden_wait()  # a new city's golden rate counts from the run's first sticker (8.4b)
-	roll_collection_drop("championship")  # before the signal, so the screen rebuilt after it shows the new item
-	championship_won.emit(gain)
-	if finished != "":
-		challenge_completed.emit(finished)
-	if challenge != "":
-		challenge_started.emit(challenge)
+
+
+# --- Hall of Fame (task 8.6, D12) -------------------------------------------------------------
+
+## Legacy points entering the Hall of Fame would give now: floor(sqrt(trophies won since the last one ÷ divisor)).
+func get_pending_legacy() -> int:
+	return floori(sqrt(maxf(0.0, cycle_trophies) / float(Content.HALL_OF_FAME["divisor"])))
+
+
+## Possible with at least one Legacy point to gain, and no competition running (it needs the Competitions perk, which
+## the Hall of Fame takes: finish it first).
+func can_enter_hall_of_fame() -> bool:
+	return get_pending_legacy() >= 1 and competition.is_empty()
+
+
+## Shown (on the Compete screen) once a championship has been won in this cycle, or ever entered.
+func is_hall_of_fame_visible() -> bool:
+	return cycle_trophies > 0 or hall_of_fames > 0
+
+
+## The moves multiplier from unspent Legacy points (all moves, every puzzle, for good).
+func get_legacy_mult(count: int = -1) -> float:
+	return 1.0 + float(Content.HALL_OF_FAME["bonus_per_point"]) * float(legacy if count < 0 else count)
+
+
+## Trophies won since the last Hall of Fame for the next Legacy point (the threshold of gain + 1).
+func get_next_legacy_at() -> float:
+	return float(Content.HALL_OF_FAME["divisor"]) * pow(get_pending_legacy() + 1, 2)
+
+
+## Everything the Hall of Fame screen shows: {cycle_trophies, gain, legacy, after, mult_now, mult_after, next_at,
+## next_progress, entered, blocked ("competition" while one runs, else "")}.
+func get_hall_of_fame_preview() -> Dictionary:
+	var gain := get_pending_legacy()
+	var before := float(Content.HALL_OF_FAME["divisor"]) * pow(gain, 2)
+	var next_at := get_next_legacy_at()
+	return {"cycle_trophies": cycle_trophies, "gain": gain, "legacy": legacy, "after": legacy + gain,
+			"mult_now": get_legacy_mult(), "mult_after": get_legacy_mult(legacy + gain), "next_at": next_at,
+			"next_progress": clampf((cycle_trophies - before) / maxf(1.0, next_at - before), 0.0, 1.0), "entered": hall_of_fames,
+			"blocked": "competition" if not competition.is_empty() else ""}
+
+
+## Enters the Hall of Fame: Legacy points for the trophies won since the last time; the championship layer starts over
+## (trophies, perks, championships, the challenge and city of the next run) and so does the run. Kept: achievements, the
+## Cube Collection and kit, mastery, Solve Station records, medals and competitions, finished challenges' rewards,
+## Coach rules (they need their perk again), music, stats, settings. Returns the points gained (0 = not possible).
+func enter_hall_of_fame() -> int:
+	if not can_enter_hall_of_fame():
+		return 0
+	var gain := get_pending_legacy()
+	legacy += gain
+	legacy_won += gain
+	hall_of_fames += 1
+	cycle_trophies = 0.0
+	trophies = 0
+	perks.clear()
+	championships = 0
+	challenge = ""
+	next_challenge = ""
+	venue = ""
+	next_venue = ""
+	automation = {"compete_at": int(automation.get("compete_at", Content.AUTOMATION["compete_at_default"]))}
+	_reset_run()
+	golden_glow_left = 0.0
+	golden_next = _roll_golden_wait()
+	hall_of_fame_entered.emit(gain)
 	if persistence_enabled:
 		save_game()
 	return gain
@@ -1281,7 +1372,7 @@ func is_career_trigger_met(def: Dictionary) -> bool:
 		"method":
 			return Content.get_method_index(method) >= Content.get_method_index(id) and Content.get_method_index(id) >= 0
 		"championships":
-			return championships >= int(trigger.get("value", 1))
+			return get_lifetime_championships() >= int(trigger.get("value", 1))
 		"hand_tier":
 			return get_achievement_value({"type": "hand_tier"}) >= float(trigger.get("value", INF))
 		"item_rarity":
@@ -1339,7 +1430,7 @@ func get_achievement_value(def: Dictionary) -> float:
 				best = maxi(best, int(_mastery_levels[id]))
 			return float(best)
 		"championships":
-			return float(championships)
+			return float(get_lifetime_championships())
 		"perks":
 			return float(perks.size())
 		"hand_solves":
@@ -1382,7 +1473,7 @@ func get_achievement_progress() -> Dictionary:
 ## one earned, from the second championship on (owner, 2026-11-12: trophies, not moves, so the first run's pacing stays;
 ## counting it in the first championship too made competing worth it ~10 min sooner). Part of get_trophy_gain_mult.
 func get_achievement_mult() -> float:
-	if not has_won_championship():
+	if get_lifetime_championships() < 1:  # (lifetime: the Hall of Fame keeps "achievements and their bonus", 8.6)
 		return 1.0
 	return 1.0 + float(Content.ACHIEVEMENTS["bonus"]) * achievements.size()
 
@@ -1395,11 +1486,12 @@ func get_achievement_mult() -> float:
 ##   run started before stats existed (v14 saves): its time isn't known, so it can't be the fastest ·
 ##   fastest_championship: the shortest run_time a championship ended (0 = none yet) · taps ·
 ##   best_solves_per_second (helpers', checked once a second) · puzzle_solves: puzzle id -> solves completed there ·
-##   trophies_won (spent or not) · golden_solved (Golden Scrambles solved in time) · dailies (daily rewards earned)
+##   trophies_won (spent or not) · golden_solved (Golden Scrambles solved in time) · dailies (daily rewards earned) ·
+##   championships_total: World Championships ever won (8.6: `championships` counts this Hall of Fame cycle only)
 static func _new_stats() -> Dictionary:
 	return {"time_played": 0.0, "run_time": 0.0, "run_untimed": 0.0, "fastest_championship": 0.0, "taps": 0.0,
 			"best_solves_per_second": 0.0,
-			"puzzle_solves": {}, "trophies_won": 0.0, "golden_solved": 0.0, "dailies": 0.0}
+			"puzzle_solves": {}, "trophies_won": 0.0, "golden_solved": 0.0, "dailies": 0.0, "championships_total": 0.0}
 
 
 ## Time with the game open (from _process; never offline).
@@ -1411,13 +1503,15 @@ func update_play_time(delta: float) -> void:
 
 
 ## Everything the Stats screen shows, read from the counters and the rest of the state:
-##   the _new_stats() counters (puzzle_solves copied), plus lifetime_solves, lifetime_moves, run_solves, championships,
+##   the _new_stats() counters (puzzle_solves copied), plus lifetime_solves, lifetime_moves, run_solves, legacy,
+##   hall_of_fames, championships (lifetime),
 ##   trophies (unspent), hand_solves, achievements_earned, achievements_total
 func get_stats() -> Dictionary:
 	var out: Dictionary = stats.duplicate(true)
 	var progress := get_achievement_progress()
 	out.merge({"lifetime_solves": total_solves, "lifetime_moves": total_moves, "run_solves": run_solves,
-			"championships": championships, "trophies": trophies, "hand_solves": get_achievement_value({"type": "hand_solves"}),
+			"championships": get_lifetime_championships(), "trophies": trophies,
+			"hand_solves": get_achievement_value({"type": "hand_solves"}), "legacy": legacy, "hall_of_fames": hall_of_fames,
 			"achievements_earned": progress["earned"], "achievements_total": progress["total"]}, true)
 	return out
 
@@ -1445,7 +1539,7 @@ func _load_stats(saved: Variant) -> void:
 ## streak), then any item of it that can still grow; it gains a star (new: 1). Returns the item id, "" if nothing dropped.
 func roll_collection_drop(source: String) -> String:
 	var def: Dictionary = (Content.COLLECTION["sources"] as Dictionary).get(source, {})
-	if def.is_empty() or (def.get("after_first_championship", false) and not has_won_championship()) \
+	if def.is_empty() or (def.get("after_first_championship", false) and get_lifetime_championships() < 1) \
 			or (def.has("system") and not is_system_unlocked(String(def["system"]))):
 		return ""  # no try: the pity doesn't move either
 	var misses := int(collection_pity.get(source, 0))
@@ -1541,7 +1635,7 @@ func get_venue_offer() -> Array[String]:
 		return out
 	var ids: Array = (Content.VENUES["cities"] as Array).map(func(def: Dictionary) -> String: return String(def["id"]))
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 7919 * championships + 11
+	rng.seed = 7919 * get_lifetime_championships() + 11  # (lifetime: every Hall of Fame cycle offers new cities)
 	while out.size() < mini(int(Content.VENUES["offer"]), ids.size()):
 		var id: String = ids[rng.randi_range(0, ids.size() - 1)]
 		if not out.has(id):
@@ -1595,6 +1689,25 @@ func abandon_challenge() -> void:
 
 func is_challenge_done(id: String) -> bool:
 	return challenges_done.has(id)
+
+
+func _load_hall_of_fame(saved: Variant) -> void:
+	legacy = 0
+	legacy_won = 0
+	hall_of_fames = 0
+	cycle_trophies = 0.0
+	if typeof(saved) != TYPE_DICTIONARY:
+		return
+	var numbers := [TYPE_INT, TYPE_FLOAT]
+	if typeof((saved as Dictionary).get("legacy")) in numbers:
+		legacy = maxi(0, int(saved["legacy"]))
+	if typeof((saved as Dictionary).get("won")) in numbers:
+		legacy_won = int(saved["won"])
+	legacy_won = maxi(legacy, legacy_won)
+	if typeof((saved as Dictionary).get("count")) in numbers:
+		hall_of_fames = maxi(0, int(saved["count"]))
+	if typeof((saved as Dictionary).get("cycle_trophies")) in numbers:
+		cycle_trophies = maxf(0.0, float(saved["cycle_trophies"]))
 
 
 func _load_challenges(saved: Variant) -> void:
@@ -2158,6 +2271,7 @@ func get_bonus_breakdown() -> Array[Dictionary]:
 		{"id": "medals", "effects": {"global_mult": get_medal_mult()} if get_medal_points() > 0 else {}},
 		{"id": "challenges", "effects": _challenge_reward_effects()},
 		{"id": "venue", "effects": _venue_effects()},
+		{"id": "legacy", "effects": {"global_mult": get_legacy_mult()} if legacy > 0 else {}},
 	]
 
 
@@ -2230,7 +2344,7 @@ func get_drop_odds() -> Dictionary:
 		sources[source] = {"chance": float(def["chance"]), "pity": int(def["pity"]),
 				"misses": int(collection_pity.get(source, 0)),
 				"after_first_championship": bool(def.get("after_first_championship", false)),
-				"open": not def.get("after_first_championship", false) or has_won_championship()}
+				"open": not def.get("after_first_championship", false) or get_lifetime_championships() >= 1}
 	var rarities: Array[Dictionary] = []
 	for pity: Dictionary in Content.COLLECTION["rarity_pity"]:
 		rarities.append({"rarity": String(pity["rarity"]), "after": int(pity["after"]),
@@ -2522,7 +2636,7 @@ func get_puzzle_moves_mult(puzzle_id: String) -> float:
 	for id: String in _mastery_levels:
 		everywhere *= _milestone_mult(id, "all_moves")
 	return per_level * _milestone_mult(puzzle_id, "moves") * everywhere * get_hand_tier_mult(puzzle_id) \
-			* _upgrade_mult("puzzle_mult", puzzle_id) * get_trophy_mult() * get_medal_mult()
+			* _upgrade_mult("puzzle_mult", puzzle_id) * get_trophy_mult() * get_medal_mult() * get_legacy_mult()
 
 
 func _mastery_mult(puzzle_id: String, effect_type: String) -> float:
@@ -2581,7 +2695,7 @@ func get_unlocked_track_ids() -> Array[String]:
 
 ## A track's `unlock` is a puzzle ever unlocked (music stays through a championship) or "championship" (the first win).
 func is_track_unlock_reached(unlock: String) -> bool:
-	return has_won_championship() if unlock == "championship" else puzzles_reached.has(unlock) or unlocked_puzzles.has(unlock)
+	return get_lifetime_championships() >= 1 if unlock == "championship" else puzzles_reached.has(unlock) or unlocked_puzzles.has(unlock)
 
 
 ## The track that belongs to a puzzle ("" if it has none or isn't available yet).
@@ -3425,6 +3539,7 @@ func reset_state() -> void:
 	kit_manual.clear()
 	_load_competitions({})
 	_load_challenges({})
+	_load_hall_of_fame({})
 	automation = {"compete_at": int(Content.AUTOMATION["compete_at_default"])}
 	coach_rules.clear()
 	_automation_timer = 0.0
@@ -3485,6 +3600,7 @@ func get_save_data() -> Dictionary:
 		"stats": stats.duplicate(true),
 		"collection": {"items": collection.duplicate(), "pity": collection_pity.duplicate()},
 		"kit": {"slots": kit.duplicate(), "manual": kit_manual.keys()},
+		"hall_of_fame": {"legacy": legacy, "won": legacy_won, "count": hall_of_fames, "cycle_trophies": cycle_trophies},
 		"challenges": {"active": challenge, "next": next_challenge, "done": challenges_done.keys(), "venue": venue,
 				"next_venue": next_venue},
 		"competitions": {"active": competition.duplicate(true), "medals": competition_medals.duplicate(),
@@ -3613,6 +3729,7 @@ func apply_save_data(data: Dictionary, now: float) -> void:
 			roll_collection_drop("championship")  # nobody listens to the signal yet: the screen just shows them
 		collection_rng.randomize()
 	_load_kit(data.get("kit", {}))  # after the collection (and its backfill): only owned items fit
+	_load_hall_of_fame(data.get("hall_of_fame", {}))
 	_load_challenges(data.get("challenges", {}))
 	_load_competitions(data.get("competitions", {}))  # a running one ends at the first update after loading (signalled)
 	_load_coach(data.get("coach", []))
@@ -3953,6 +4070,18 @@ func _migrate(data: Dictionary) -> Dictionary:
 		if not data.has("coach"):
 			data["coach"] = []
 		data["version"] = 23
+	if int(data["version"]) < 24:
+		# v24 adds the Hall of Fame (8.6): no Legacy yet; every trophy won so far counts toward the first one.
+		# The championships won so far are the lifetime count's start (stats.championships_total).
+		var stats_saved: Variant = data.get("stats", {})
+		if not data.has("hall_of_fame"):
+			var won := float((stats_saved as Dictionary).get("trophies_won", 0.0)) if typeof(stats_saved) == TYPE_DICTIONARY else 0.0
+			data["hall_of_fame"] = {"cycle_trophies": maxf(0.0, won)}
+		var champ_saved: Variant = data.get("championship", {})
+		if typeof(stats_saved) == TYPE_DICTIONARY and typeof(champ_saved) == TYPE_DICTIONARY \
+				and not (stats_saved as Dictionary).has("championships_total"):
+			stats_saved["championships_total"] = maxf(0.0, float((champ_saved as Dictionary).get("count", 0)))
+		data["version"] = 24
 	return data
 
 

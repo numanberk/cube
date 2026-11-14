@@ -548,6 +548,31 @@ static func get_challenge(id: String) -> Dictionary:
 	return {}
 
 
+## Hall of Fame (task 8.6, D12, PLAN §4.4): the second prestige layer. Entering turns the trophies won since the last
+## time into Legacy points: floor(sqrt(trophies ÷ divisor)); each unspent point is +bonus_per_point all moves, for good.
+## The divisor is a first guess for 8.8 to tune (100: a Legacy point at 100 trophies, 2 at 400, 5 at 2,500).
+const HALL_OF_FAME := {
+	"divisor": 100.0,
+	"bonus_per_point": 0.25,
+	"keeps": [
+		"Legacy points",
+		"Achievements and their bonus",
+		"Cube Collection and Comp Kit",
+		"Puzzle mastery levels",
+		"Solve Station records and their bonuses",
+		"Competition medals and records",
+		"Challenge rewards",
+		"Coach rules (they need the Coach perk again)",
+		"Unlocked music, lifetime stats and settings",
+	],
+	"resets": [
+		"Trophies and every trophy perk",
+		"World Championships (the 7×7 and Megaminx lock again)",
+		"The challenge and host city (this run's and the next's)",
+		"Everything a championship resets",
+	],
+}
+
 ## Trophy perk tree (task 6.3, PLAN §4.4): permanent perks bought with trophies, kept through every championship.
 ## Spending is a trade (owner, 2026-11-06): only UNSPENT trophies give +2 % moves each, so a perk costs that bonus.
 ## Four branches; as in Idle Skilling the first node of each branch unlocks a system, and every other node needs its

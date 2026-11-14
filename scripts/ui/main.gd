@@ -77,6 +77,7 @@ var _lamp_center := Vector2(-1.0, -1.0)  ## last lamp_center sent to the backgro
 @onready var automation_panel: AutomationPanel = %AutomationPanel
 @onready var goals_button: Button = %GoalsButton
 @onready var goals_panel: GoalsPanel = %GoalsPanel
+@onready var hall_panel: HallPanel = %HallPanel
 @onready var toast: Toast = %Toast
 
 var _helper_cards: Dictionary = {}    ## building id -> ShopCard
@@ -120,7 +121,9 @@ func _ready() -> void:
 	shelf.visibility_changed.connect(_frame_beside_shelf)
 	settings_button.pressed.connect(settings_panel.open)
 	compete_button.pressed.connect(open_compete)
-	compete_panel.closed.connect(func() -> void: Audio.set_music_override(""))
+	compete_panel.closed.connect(func() -> void:
+		if not _is_up(hall_panel):  # (the Hall of Fame, opened from it, plays "Finals" on)
+			Audio.set_music_override(""))
 	compete_panel.compete_enabled = true  # the championship reset exists since 6.2
 	compete_panel.compete_pressed.connect(func() -> void: Game.compete())
 	Game.championship_won.connect(_on_championship_won)
@@ -133,6 +136,10 @@ func _ready() -> void:
 	compete_panel.next_run_picked.connect(func(id: String) -> void: Game.set_next_challenge(id))
 	compete_panel.give_up_pressed.connect(func() -> void: Game.abandon_challenge())
 	compete_panel.venue_picked.connect(func(id: String) -> void: Game.set_next_venue(id))
+	compete_panel.hall_pressed.connect(open_hall)
+	hall_panel.enter_pressed.connect(func() -> void: Game.enter_hall_of_fame())
+	hall_panel.closed.connect(func() -> void: Audio.set_music_override(""))
+	Game.hall_of_fame_entered.connect(_on_hall_of_fame_entered)
 	Game.challenge_changed.connect(_refresh)
 	Game.challenge_started.connect(_on_challenge_started)
 	Game.challenge_completed.connect(_on_challenge_completed)
@@ -189,7 +196,7 @@ func _process(delta: float) -> void:
 	var stage := puzzle_view.get_global_rect()
 	toast.corner_rect = Rect2(stage.position, Vector2(stage.size.x, stage_overlay.global_position.y - stage.position.y))
 	Game.automation_paused = welcome_panel.visible  # auto-buyers (6.3b) wait until "Welcome back" is collected
-	Game.auto_compete_held = solve_station.visible or compete_panel.visible  # never reset the run under the player
+	Game.auto_compete_held = solve_station.visible or compete_panel.visible or hall_panel.visible  # never reset the run under the player
 	if _goal_bar_mode():  # the goal the label names (from the last _refresh's get_goals(3), 7.10)
 		solve_progress.value = float(_top_goal.get("progress", 1.0))
 	else:
@@ -248,7 +255,7 @@ func _learned_methods() -> Array:
 
 ## Is a panel over the main screen? One fading out (V.6) already counts as closed.
 func _overlay_open() -> bool:
-	for panel: Control in [settings_panel, welcome_panel, solve_station, compete_panel, perk_panel, goals_panel]:
+	for panel: Control in [settings_panel, welcome_panel, solve_station, compete_panel, perk_panel, goals_panel, hall_panel]:
 		if _is_up(panel):
 			return true
 	return false
@@ -1286,12 +1293,34 @@ func _on_purchased(kind: String, _id: String) -> void:
 func open_compete() -> void:
 	compete_panel.open(Game.get_championship_preview())
 	compete_panel.set_next_run(next_run_view())
+	compete_panel.hall_button.visible = Game.is_hall_of_fame_visible()
 	Audio.set_music_override("finals")
+
+
+# --- Hall of Fame (task 8.6) ---------------------------------------------------------------------
+
+func open_hall() -> void:
+	hall_panel.open(Game.get_hall_of_fame_preview())  # first, so the Compete screen's closing leaves "Finals" playing
+	Audio.set_music_override("finals")
+	compete_panel.close()
+
+
+## The second prestige: like a championship, the screen goes back to the 2×2; the news feed says what happened.
+func _on_hall_of_fame_entered(legacy_won: int) -> void:
+	hall_panel.close()
+	news.push("hall_of_fame", "Into the Hall of Fame! +%s Legacy (+%s %% moves for good). Trophies and perks start over." % [
+			Num.format(float(legacy_won)), Num.format(roundf((Game.get_legacy_mult() - 1.0) * 100.0))])
+	Audio.play_unlock()
+	banner.clear()
+	banner.push({"kind": "championship", "title": "Hall of Fame!", "subtitle": "+%s Legacy. A new era starts." % Num.format(float(legacy_won)),
+			"icon": Content.icon("museum"), "category": &"trophies"})
+	_kit_sets = _active_kit_set_keys()
+	_rebuild_after_reset()
 
 
 ## The top-bar Compete button (from half the first trophy's Solves) and the open Compete screen.
 func _refresh_compete() -> void:
-	compete_button.visible = Game.is_compete_visible()
+	compete_button.visible = Game.is_compete_visible() or Game.is_hall_of_fame_visible()  # (also the way to the Hall of Fame)
 	var gain := Game.get_pending_trophies()
 	compete_button.text = "Compete" if gain < 1 else "Compete +%s" % Num.format(float(gain))  # short: the top bar is full
 	compete_button.tooltip_text = "World Championship: %s now." % ("no trophies yet" if gain < 1 else "+%s %s" % [
@@ -1299,6 +1328,9 @@ func _refresh_compete() -> void:
 	if compete_panel.visible:
 		compete_panel.set_preview(Game.get_championship_preview())
 		compete_panel.set_next_run(next_run_view())
+		compete_panel.hall_button.visible = Game.is_hall_of_fame_visible()
+	if hall_panel.visible:
+		hall_panel.set_preview(Game.get_hall_of_fame_preview())
 	var running := Content.get_challenge(Game.challenge)
 	var here := Content.get_venue(Game.venue)
 	challenge_badge.visible = not running.is_empty() or not here.is_empty()

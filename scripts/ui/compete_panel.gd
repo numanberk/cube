@@ -12,6 +12,7 @@ signal compete_pressed
 signal next_run_picked(id: String)  ## 8.4: a challenge for the next run ("" = a normal run)
 signal give_up_pressed              ## 8.4: give up the challenge this run is under
 signal venue_picked(id: String)     ## 8.4b: the next run's host city ("" = none)
+signal hall_pressed                 ## 8.6: open the Hall of Fame screen
 
 @onready var _dim: ColorRect = %Dim
 @onready var _panel: Control = %Panel
@@ -35,6 +36,7 @@ const NEXT_RUN_WIDTH := 440.0  ## the "Next run" column (8.4)
 
 var compete_enabled := false  ## false = a preview (the button stays disabled); main.gd turns it on (6.2)
 var preview: Dictionary = {}  ## the last Game.get_championship_preview() shown
+var hall_button: Button                ## 8.6: shown once the Hall of Fame is in reach (main.gd sets it)
 var _next_run: VBoxContainer           ## 8.4: the "Next run" column, built in code beside the keep/reset lists
 var _running_label: Label
 var _give_up: Button
@@ -57,6 +59,14 @@ func _ready() -> void:
 	_fill_list(_reset_list, Content.CHAMPIONSHIP["resets"])
 	_unlocks.text = Content.CHAMPIONSHIP["unlocks"]
 	_build_next_run()
+	hall_button = Button.new()  # 8.6: the Hall of Fame (the second prestige) is reached from here
+	hall_button.theme_type_variation = &"SubtleButton"
+	hall_button.focus_mode = Control.FOCUS_NONE
+	hall_button.text = "Hall of Fame…"
+	hall_button.visible = false
+	hall_button.pressed.connect(func() -> void: hall_pressed.emit())
+	_not_yet.get_parent().add_child(hall_button)
+	_not_yet.get_parent().move_child(hall_button, 0)
 
 
 func _build_next_run() -> void:
