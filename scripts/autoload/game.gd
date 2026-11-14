@@ -41,7 +41,7 @@ signal golden_expired
 signal golden_finished(success: bool, buff: Dictionary)  ## a hand solve was recorded, edited or deleted (Solve Station)
 
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 24  ## v2 (4.2): parallel puzzles; v3 (4.6): mastery; v4 (5.1): methods; v5 (S.2): solve records;
+const SAVE_VERSION := 25  ## v2 (4.2): parallel puzzles; v3 (4.6): mastery; v4 (5.1): methods; v5 (S.2): solve records;
                           ## v6 (S.6): Golden Scramble timer + active buff; v7 (S.4): algorithm drill records;
                           ## v8 (S.5): daily scramble results + reward; v9 (5.6): Algorithm Lab research;
                           ## v10 (6.2): World Championships (trophies, run Solves, puzzles reached); v11 (6.3): trophy perks;
@@ -51,7 +51,8 @@ const SAVE_VERSION := 24  ## v2 (4.2): parallel puzzles; v3 (4.6): mastery; v4 (
                           ## v19 (8.3a): competitions (the running one, medals, records);
                           ## v20 (8.3b): Competition Circuit is buyable (granted to owners of its child perks);
                           ## v21 (8.4): challenge runs (running, next, done); v22 (8.4b): host cities (venue, next_venue);
-                          ## v23 (8.5): Coach rules; v24 (8.6): Hall of Fame (Legacy points, the cycle's trophies)
+                          ## v23 (8.5): Coach rules; v24 (8.6): Hall of Fame (Legacy points, the cycle's trophies);
+                          ## v25 (8.7): Legacy perks
 const AUTOSAVE_INTERVAL := 10.0
 const MAX_OFFLINE_SECONDS := 8.0 * 3600.0  ## the base offline cap; "offline_hours" perks add to it (get_offline_cap_seconds)
 const MIN_OFFLINE_SECONDS := 10.0
@@ -110,6 +111,7 @@ var kit: Dictionary = {}         ## Comp Kit (7.4a, saved; kept through champion
 ## Hall of Fame (8.6, saved): Legacy points (unspent; each +bonus_per_point all moves), how often it was entered, Legacy
 ## ever won, and the trophies won since the last time (what the next one turns into Legacy).
 var legacy := 0
+var legacy_perks: Dictionary = {}  ## 8.7: Legacy perk ids owned (kept through every Hall of Fame)
 var legacy_won := 0
 var hall_of_fames := 0
 var cycle_trophies := 0.0
@@ -907,6 +909,7 @@ func enter_hall_of_fame() -> int:
 	venue = ""
 	next_venue = ""
 	automation = {"compete_at": int(automation.get("compete_at", Content.AUTOMATION["compete_at_default"]))}
+	_grant_legacy_start_perks(false)  # 8.7: what the Legacy perks start every cycle with (before the run is set up)
 	_reset_run()
 	golden_glow_left = 0.0
 	golden_next = _roll_golden_wait()
@@ -1003,7 +1006,71 @@ func is_system_unlocked(system: String) -> bool:
 		var effect: Dictionary = Content.get_perk(id).get("effect", {})
 		if effect.get("type", "") == "unlock" and effect.get("system", "") == system:
 			return true
+	for id: String in legacy_perks:  # Legacy perks (8.7) open systems too
+		var legacy_effect: Dictionary = Content.get_legacy_perk(id).get("effect", {})
+		if legacy_effect.get("type", "") == "unlock" and legacy_effect.get("system", "") == system:
+			return true
 	return false
+
+
+# --- Legacy perks (task 8.7) -----------------------------------------------------------------
+
+func has_legacy_perk(id: String) -> bool:
+	return legacy_perks.has(id)
+
+
+## "owned", "locked" (a parent is missing) or "available" (see can_buy_legacy_perk).
+func get_legacy_perk_status(id: String) -> String:
+	if legacy_perks.has(id):
+		return "owned"
+	for need: Variant in Content.get_legacy_perk(id).get("requires", []):
+		if not legacy_perks.has(str(need)):
+			return "locked"
+	return "available"
+
+
+func can_buy_legacy_perk(id: String) -> bool:
+	var def := Content.get_legacy_perk(id)
+	return not def.is_empty() and get_legacy_perk_status(id) == "available" and legacy >= int(def["cost"])
+
+
+## Spends Legacy on a Legacy perk. Its effect counts at once; start perks are granted now too.
+func buy_legacy_perk(id: String) -> bool:
+	if not can_buy_legacy_perk(id):
+		return false
+	legacy -= int(Content.get_legacy_perk(id)["cost"])
+	legacy_perks[id] = true
+	_grant_legacy_start_perks(true)
+	invalidate_upgrade_cache()
+	purchased.emit("legacy_perk", id)
+	return true
+
+
+## The trophy perks the owned Legacy perks start every cycle with (Content.PERKS order, so parents come first): each one
+## not owned yet is granted for free; an auto-buyer among them is switched on, Comp Registration too at a Hall of Fame
+## (automating it is the point) but not on a buy mid-run (`emit`), where it could end the run a second later (like
+## buy_perk). `emit`: also apply run-start perks to this run now; false inside a reset.
+func _grant_legacy_start_perks(emit: bool) -> void:
+	var wanted := {}
+	for id: String in legacy_perks:
+		var effect: Dictionary = Content.get_legacy_perk(id).get("effect", {})
+		if effect.get("type", "") == "start_perks":
+			for perk: Variant in effect.get("perks", []):
+				wanted[str(perk)] = true
+	var granted := false
+	for def: Dictionary in Content.PERKS:
+		var id: String = def["id"]
+		if not wanted.has(id) or perks.has(id):
+			continue
+		perks[id] = true
+		granted = true
+		var system := String(def.get("effect", {}).get("system", ""))
+		if system.begins_with("auto_"):
+			automation[system.trim_prefix("auto_")] = system != "auto_compete" or not emit
+	if granted:
+		invalidate_upgrade_cache()
+		if emit:
+			_apply_run_start_perks(true)
 
 
 # --- Auto-buyers (task 6.3b) --------------------------------------------------------
@@ -1189,11 +1256,12 @@ func _coach_project() -> String:
 	return best
 
 
-## The highest competition tier open now, "" if none.
+## The highest competition tier open now, "" if none. Not a tier a Legacy perk opens (8.7's 12-hour Legends
+## Invitational): that one is entered by hand.
 func _coach_tier() -> String:
 	var best := ""
 	for def: Dictionary in Content.COMPETITIONS["tiers"]:
-		if is_competition_tier_open(String(def["id"])):
+		if is_competition_tier_open(String(def["id"])) and String(def.get("system", "")) == "":
 			best = String(def["id"])
 	return best
 
@@ -1665,7 +1733,13 @@ func get_challenge_rule(type: String) -> Dictionary:
 ## Challenges open with the first World Championship. A finished one can't be picked again; "" (a normal run) always can.
 func can_pick_challenge(id: String) -> bool:
 	return id == "" or (has_won_championship() and not Content.get_challenge(id).is_empty() and not challenges_done.has(id)
-			and id != challenge)  # (the one running is finished by the championship that would start it again)
+			and id != challenge and is_challenge_open(id))  # (the one running is finished by the championship that would start it again)
+
+
+## A challenge some system opens (8.7's Hard Trials) is open once that system is.
+func is_challenge_open(id: String) -> bool:
+	var system := String(Content.get_challenge(id).get("system", ""))
+	return system == "" or is_system_unlocked(system)
 
 
 ## Picks the next run's challenge ("" = a normal run): it starts with the next championship.
@@ -1693,6 +1767,7 @@ func is_challenge_done(id: String) -> bool:
 
 func _load_hall_of_fame(saved: Variant) -> void:
 	legacy = 0
+	legacy_perks.clear()
 	legacy_won = 0
 	hall_of_fames = 0
 	cycle_trophies = 0.0
@@ -1708,6 +1783,15 @@ func _load_hall_of_fame(saved: Variant) -> void:
 		hall_of_fames = maxi(0, int(saved["count"]))
 	if typeof((saved as Dictionary).get("cycle_trophies")) in numbers:
 		cycle_trophies = maxf(0.0, float(saved["cycle_trophies"]))
+	var saved_perks: Variant = (saved as Dictionary).get("perks", [])
+	if typeof(saved_perks) == TYPE_ARRAY:  # in Content order, so a perk whose parent is missing is dropped
+		var wanted := {}
+		for id: Variant in saved_perks:
+			wanted[str(id)] = true
+		for def: Dictionary in Content.LEGACY_PERKS:
+			if wanted.has(def["id"]) and get_legacy_perk_status(def["id"]) == "available":
+				legacy_perks[def["id"]] = true
+	invalidate_upgrade_cache()
 
 
 func _load_challenges(saved: Variant) -> void:
@@ -1760,6 +1844,9 @@ func is_competition_tier_open(tier: String) -> bool:
 	var index := Content.get_competition_tier_index(tier)
 	if index < 0 or not is_system_unlocked("competitions"):
 		return false
+	var tier_system := String(Content.COMPETITIONS["tiers"][index].get("system", ""))
+	if tier_system != "" and not is_system_unlocked(tier_system):
+		return false  # 8.7: a tier a Legacy perk opens
 	if index == 0:
 		return true
 	var before := String(Content.COMPETITIONS["tiers"][index - 1]["id"])
@@ -2272,7 +2359,19 @@ func get_bonus_breakdown() -> Array[Dictionary]:
 		{"id": "challenges", "effects": _challenge_reward_effects()},
 		{"id": "venue", "effects": _venue_effects()},
 		{"id": "legacy", "effects": {"global_mult": get_legacy_mult()} if legacy > 0 else {}},
+		{"id": "legacy_perks", "effects": _legacy_perk_effects()},
 	]
+
+
+## Owned Legacy perks' multiplying effects (8.7).
+func _legacy_perk_effects() -> Dictionary:
+	var out := {}
+	for id: String in legacy_perks:
+		var effect: Dictionary = Content.get_legacy_perk(id).get("effect", {})
+		var type := String(effect.get("type", ""))
+		if type.ends_with("_mult"):
+			out[type] = float(out.get(type, 1.0)) * float(effect.get("value", 1.0))
+	return out
 
 
 ## This run's host city's effects (8.4b).
@@ -2446,6 +2545,10 @@ func _perk_product(effect_type: String) -> float:
 		var effect: Dictionary = Content.get_perk(id).get("effect", {})
 		if effect.get("type", "") == effect_type:
 			total *= float(effect.get("value", 1.0))
+	for id: String in legacy_perks:  # Legacy perks (8.7): e.g. Trophy Cabinet's trophy_gain_mult
+		var legacy_effect: Dictionary = Content.get_legacy_perk(id).get("effect", {})
+		if legacy_effect.get("type", "") == effect_type:
+			total *= float(legacy_effect.get("value", 1.0))
 	_store_cached(key, total)
 	return total
 
@@ -3452,6 +3555,10 @@ func _upgrade_mult(effect_type: String, target: String = "") -> float:
 		if perk_effect.get("type", "") != effect_type or not _effect_matches(perk_effect, target):
 			continue
 		mult *= float(perk_effect["value"])
+	for id: String in legacy_perks:  # Legacy perks (8.7) with an upgrade effect
+		var legacy_effect: Dictionary = Content.get_legacy_perk(id).get("effect", {})
+		if legacy_effect.get("type", "") == effect_type and _effect_matches(legacy_effect, target):
+			mult *= float(legacy_effect["value"])
 	for id: String in collection:  # Cube Collection items (7.3a): get_item_mult (full in the Comp Kit, a share outside it)
 		var item_effect: Dictionary = Content.get_collection_item(id).get("effect", {})
 		if item_effect.get("type", "") != effect_type or not _effect_matches(item_effect, target):
@@ -3498,7 +3605,8 @@ func _upgrade_sum(effect_type: String) -> float:
 ## What the upgrade cache's safety net compares: the counts of owned upgrades, finished projects, perks and collection
 ## stars (a drop also drops the cache itself).
 func _mult_cache_key() -> int:
-	return upgrades.size() + 1000 * research_done.size() + 1000000 * perks.size() + 1000000000 * get_collection_stars_total()
+	return upgrades.size() + 1000 * research_done.size() + 1000000 * (perks.size() + 100 * legacy_perks.size()) \
+			+ 1000000000 * get_collection_stars_total()
 
 
 ## Does an effect apply to this target ("" = any): its `target` (a helper) or one of its `puzzles` (5.7b specialists).
@@ -3600,7 +3708,8 @@ func get_save_data() -> Dictionary:
 		"stats": stats.duplicate(true),
 		"collection": {"items": collection.duplicate(), "pity": collection_pity.duplicate()},
 		"kit": {"slots": kit.duplicate(), "manual": kit_manual.keys()},
-		"hall_of_fame": {"legacy": legacy, "won": legacy_won, "count": hall_of_fames, "cycle_trophies": cycle_trophies},
+		"hall_of_fame": {"legacy": legacy, "won": legacy_won, "count": hall_of_fames, "cycle_trophies": cycle_trophies,
+				"perks": legacy_perks.keys()},
 		"challenges": {"active": challenge, "next": next_challenge, "done": challenges_done.keys(), "venue": venue,
 				"next_venue": next_venue},
 		"competitions": {"active": competition.duplicate(true), "medals": competition_medals.duplicate(),
@@ -4082,6 +4191,12 @@ func _migrate(data: Dictionary) -> Dictionary:
 				and not (stats_saved as Dictionary).has("championships_total"):
 			stats_saved["championships_total"] = maxf(0.0, float((champ_saved as Dictionary).get("count", 0)))
 		data["version"] = 24
+	if int(data["version"]) < 25:
+		# v25 adds Legacy perks (8.7): none owned yet.
+		var hall: Variant = data.get("hall_of_fame", {})
+		if typeof(hall) == TYPE_DICTIONARY and not (hall as Dictionary).has("perks"):
+			hall["perks"] = []
+		data["version"] = 25
 	return data
 
 

@@ -662,6 +662,12 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 1
 
+[node name="LegacyPanel" parent="." instance=ExtResource("9_perks")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+legacy = true
+
 [node name="HallPanel" parent="." instance=ExtResource("27_hall")]
 unique_name_in_owner = true
 visible = false

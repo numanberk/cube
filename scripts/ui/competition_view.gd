@@ -206,6 +206,8 @@ func _refresh_register() -> void:
 		var id := String(tiers[i]["id"])
 		var chip: Button = _tier_chips[id]
 		var open: bool = Game.is_competition_tier_open(id)
+		var system := String(tiers[i].get("system", ""))
+		chip.visible = system == "" or Game.is_system_unlocked(system)  # 8.7: a Legacy perk's tier shows once it's bought
 		chip.disabled = not open
 		chip.set_pressed_no_signal(id == selected_tier)
 		chip.tooltip_text = "" if open else "Win any medal at the %s first." % tiers[i - 1]["name"] if i > 0 else ""

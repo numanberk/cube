@@ -78,6 +78,9 @@ func on_purchased(kind: String, id: String) -> void:
 		"perk":
 			var perk := Content.get_perk(id)
 			push("perk:" + id, "Trophy perk: %s. %s" % [perk.get("name", id), perk.get("description", "")])
+		"legacy_perk":  # 8.7
+			var legacy_perk := Content.get_legacy_perk(id)
+			push("legacy_perk:" + id, "Legacy perk: %s. %s" % [legacy_perk.get("name", id), legacy_perk.get("description", "")])
 
 
 ## A career moment (7.0a): its story line. main.gd connects Game.career_moment to this and adds the pop (7.0b).

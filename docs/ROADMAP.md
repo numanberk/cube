@@ -13,7 +13,6 @@ Claim a task here *before* writing code and push the claim to `main`; remove the
 
 | Task | Branch | Since | Own files | Shared files touched | Save |
 |---|---|---|---|---|---|
-| 8.3b Competitions screen, then 8.4–8.7 one after another (owner, 2026-11-14) | claude/zen-albattani-squxya | 2026-11-14 | new panels per task (competition_panel, …) | game.gd, content.gd, main.gd, main.tscn, theme, tests, tools/screenshot.* | yes (v20+) |
 
 *(2026-11-12, owner: the R.6a row (claimed 2026-11-07) and the earlier V.4 row (2026-11-11, session not reachable)
 were removed as stale: neither had pushed any work. R.6a is free again; V.4 was finished the same day.)*
@@ -645,10 +644,12 @@ Small tasks; any order, but 7.6 needs a save change. D18 answered (owner, 2026-1
       *Done when:* tests check what resets and what stays, there's a migration test, and there's a screenshot.
       *(Done 2026-11-14: Legacy = √(trophies won since the last one ÷ 100), +25 % moves each; save v24. Shot:
       `docs/screenshots/8.6-hall-of-fame/`.)*
-- [ ] **8.7 Legacy perk tree (PR):** perks as data. The first node automates Compete completely (Revolution Idle's
+- [x] **8.7 Legacy perk tree (PR):** perks as data. The first node automates Compete completely (Revolution Idle's
       "later layers automate earlier ones"), and every branch adds something new to do (new competition tier, new
       challenges, more lab slots), so the second layer isn't just a bigger number (Idle Pins' weak spot).
       *Done when:* each perk has a test, and there's a screenshot of the tree.
+      *(Done 2026-11-14: 8 Legacy perks in 4 branches (Coaching, Legends, Trials, Heritage), a 6th competition tier,
+      3 hard challenges; save v25. Shots: `docs/screenshots/8.7-legacy-perks/`.)*
 - [ ] **8.8 Tune the Hall of Fame:** pick the target time for the first Hall of Fame with the owner after a playtest
       (suggested ~8–12 h of play), add it to `tools/pacing.gd`, and tune until it passes. The sim learns multiple runs.
       *Done when:* the new pacing target and the multi-run targets (7×7/Megaminx timing, second run ≤ 50 %) pass for real.

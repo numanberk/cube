@@ -7,6 +7,7 @@ extends Control
 
 signal closed
 signal enter_pressed
+signal legacy_pressed  ## 8.7: open the Legacy perk tree
 
 @onready var _dim: ColorRect = %Dim
 @onready var _panel: Control = %Panel
@@ -25,6 +26,7 @@ signal enter_pressed
 @onready var _hint: Label = %EnterHint
 
 var preview: Dictionary = {}  ## the last Game.get_hall_of_fame_preview() shown
+var legacy_button: Button     ## 8.7: "Legacy perks…" (shown once there's Legacy to spend or spent)
 
 
 func _ready() -> void:
@@ -35,6 +37,14 @@ func _ready() -> void:
 	_enter.pressed.connect(func() -> void: enter_pressed.emit())
 	_fill_list(_keep_list, Content.HALL_OF_FAME["keeps"])
 	_fill_list(_reset_list, Content.HALL_OF_FAME["resets"])
+	legacy_button = Button.new()
+	legacy_button.theme_type_variation = &"SubtleButton"
+	legacy_button.focus_mode = Control.FOCUS_NONE
+	legacy_button.text = "Legacy perks…"
+	legacy_button.pressed.connect(func() -> void: legacy_pressed.emit())
+	_not_yet.get_parent().add_child(legacy_button)
+	_not_yet.get_parent().move_child(legacy_button, 0)
+	_unlocks.text = "Spend Legacy on perks: automation, a 6th competition, hard challenges."
 
 
 func open(data: Dictionary) -> void:
@@ -64,11 +74,12 @@ func set_preview(data: Dictionary) -> void:
 	_formula.text = "Legacy = √(trophies won since the last Hall of Fame ÷ %s), rounded down. Each unspent Legacy point: +%s %% moves, for good. You have %s." % [
 			Num.format(float(Content.HALL_OF_FAME["divisor"])), Num.format(float(Content.HALL_OF_FAME["bonus_per_point"]) * 100.0),
 			Num.format(float(data.get("legacy", 0)))]
+	legacy_button.visible = int(data.get("legacy", 0)) > 0 or int(data.get("entered", 0)) > 0
 	var blocked := String(data.get("blocked", "")) == "competition"
 	_enter.disabled = gain < 1 or blocked
 	_enter.text = "Not ready yet" if gain < 1 else "Enter for %s Legacy" % Num.format(float(gain))
 	_hint.visible = blocked and gain >= 1
-	_hint.text = "Your team is at a competition: the Hall of Fame takes the Competitions perk, so enter once it's over."
+	_hint.text = "Your team is at a competition: enter the Hall of Fame once it's over."
 
 
 func _fill_list(list: VBoxContainer, lines: Array) -> void:

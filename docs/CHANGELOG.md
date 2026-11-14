@@ -2,6 +2,43 @@
 
 Newest first. Every session adds an entry: what changed, what's unfinished, notes for the next session.
 
+## 2026-11-14 — Task 8.7: the Legacy perk tree (save v25)
+- **Data (`Content.LEGACY_BRANCHES`, `LEGACY_PERKS`):** eight perks bought with Legacy points (each one spent gives up its
+  +25 % moves, like trophies), kept through every Hall of Fame. Every branch adds something to do, and the first node
+  automates the layer below (Revolution Idle's "later layers automate earlier ones"):
+  - **Coaching:** Assistant Coach (1): every cycle starts with Automation, Shopping List and **Comp Registration,
+    switched on**, so championships run themselves; Scouting Network (2): also Team Manager, Puzzle Scout and the Coach.
+  - **Legends:** Circuit Veteran (1): every cycle starts with the Competition Circuit; Legends Invitational (2): a
+    **sixth competition tier** (12 h, 32 entrants, rating 15, weight 7) after a World Cup medal.
+  - **Trials:** Hard Trials (2): **three new challenge runs**: Bare Hands (taps ×0.1 → taps ×3), Solo Act (two helper
+    kinds → helpers ×1.5), Pro Bono (solves pay a tenth → +15 % all moves).
+  - **Heritage:** Trophy Cabinet (1): ×1.5 trophies; Old Hands (3): every cycle starts with Warm-up Routine and Big
+    Cube Prep (each run opens with the 3×3 and 4×4); Family Business (2): helpers ×2.
+- **Rules (GameState):** `legacy_perks`, `get_legacy_perk_status`, `can_buy_legacy_perk`, `buy_legacy_perk`;
+  "start_perks" grants those trophy perks for free (Content order, parents first; auto-buyers switched on) on buying
+  and at every Hall of Fame (`_grant_legacy_start_perks`, before the run is set up); "unlock" perks open systems
+  (`is_system_unlocked` reads Legacy perks too: `legends_tier`, `hard_challenges`); multiplying effects count in
+  `_upgrade_mult` / `_perk_product`. Tiers and challenges can carry a `system` (`is_competition_tier_open`,
+  `is_challenge_open`); locked ones are hidden on the Competitions tab and in the Next run picker.
+- **Screen:** `PerkPanel` takes `legacy = true` (`%LegacyPanel` in main.tscn): the same tree, board and nodes, titled
+  "Legacy Perks", costs in Legacy, header chips "N unspent Legacy" / "+X % moves". Opened by a **Legacy perks…** button
+  on the Hall of Fame screen (shown once you've entered it or have Legacy); the Hall screen's line under its lists
+  says what Legacy perks do. `PerkNode` takes `units` and `kept` texts. Stats' bonus list: "Legacy perks".
+- **Save v25:** `hall_of_fame.perks` (unknown ids and children without their parent dropped); v24 → v25: none.
+- **Not measured:** the bot never reaches the Hall of Fame. **8.8** (tune it with the owner after a playtest: the
+  target time for the first Hall of Fame, the Legacy divisor and bonus, these costs) is the last Phase 8 task.
+- `LEGACY=1` screenshot option. Tests: `test_legacy_perk_data`, `test_each_legacy_perk` (every perk, through a Hall of
+  Fame, save, damaged, v24 → v25), `test_legacy_panel`; competition and challenge data tests allow the new tier and
+  challenges. Screenshots (Graphics Low, under 300 KB): `docs/screenshots/8.7-legacy-perks/`.
+- **Review fixes (diff-reviewer):** a Legacy perk bought mid-run doesn't switch Comp Registration on (only a Hall of Fame
+  does: it could end the run a second after the click), and auto-Compete waits while the Legacy perks are open; "Finals"
+  plays on from the Hall of Fame into the Legacy perks; the Stats bonus list's "Legacy perks" row; the Hall screen fits
+  720 px again (a one-line note); Coach rules don't enter the 12-hour Legends Invitational (by hand only); the intro's
+  bonus comes from the data; a news line per Legacy perk; tests that couldn't fail. **Left as is:** the Heritage branch
+  is plain boosts (the other three each add something to do).
+- In progress table: this session's Phase 8 row is removed (8.3b–8.7 merged). Phase 9 (9.2 hints, 9.3 credits) is
+  being built in a parallel worktree and will land as its own commits.
+
 ## 2026-11-14 — Task 8.6: the Hall of Fame (second prestige layer, save v24)
 - **Rules (GameState):** trophies won count toward the Hall of Fame (`cycle_trophies`, from every championship).
   Entering (`enter_hall_of_fame()`, needs ≥ 1 point) turns them into **Legacy points**: floor(√(trophies won since the

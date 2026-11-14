@@ -4693,7 +4693,7 @@ func competition_game() -> GameState:
 
 func test_competition_data() -> void:
 	var tiers: Array = Content.COMPETITIONS["tiers"]
-	check(tiers.size() == 5, "five tiers, Local to the World Cup")
+	check(tiers.size() == 6, "six tiers, Local to the World Cup, then 8.7's Legends Invitational")
 	for i in tiers.size():
 		var tier: Dictionary = tiers[i]
 		var rounds: Array = tier["rounds"]
@@ -6897,6 +6897,157 @@ func test_hall_of_fame_reset() -> void:
 		game.free()
 
 
+# --- Legacy perks (task 8.7) ------------------------------------------------------------
+
+## A game after a Hall of Fame with `points` Legacy to spend.
+func legacy_game(points: int) -> GameState:
+	var g := new_game()
+	g.cheat_add_solves(GameState.solves_for_trophies(100))
+	g.compete()
+	check(g.enter_hall_of_fame() == 1, "test setup: a Hall of Fame")
+	g.legacy = points
+	g._load_collection({})
+	return g
+
+
+func test_legacy_perk_data() -> void:
+	var ids := {}
+	var branches := {}
+	for branch: Dictionary in Content.LEGACY_BRANCHES:
+		branches[branch["id"]] = true
+	for def: Dictionary in Content.LEGACY_PERKS:
+		check(not ids.has(def["id"]) and Content.get_legacy_perk(def["id"]) == def, "Legacy perk ids are unique (%s)" % def["id"])
+		check(branches.has(def["branch"]) and int(def["cost"]) >= 1 and Content.icon(def["icon"]) != null, "%s: a branch, a cost, an icon" % def["id"])
+		for need: Variant in def["requires"]:
+			check(ids.has(str(need)), "%s needs %s, listed before it" % [def["id"], need])
+		ids[def["id"]] = true
+		var effect: Dictionary = def["effect"]
+		match String(effect["type"]):
+			"start_perks":
+				for perk: Variant in effect["perks"]:
+					check(not Content.get_perk(str(perk)).is_empty(), "%s starts with a real trophy perk (%s)" % [def["id"], perk])
+			"unlock":
+				check(String(effect["system"]) != "", "%s opens a system" % def["id"])
+			_:
+				check((Content.EFFECT_TYPES.has(effect["type"]) or effect["type"] == "trophy_gain_mult") and float(effect["value"]) > 1.0,
+						"%s: a multiplying effect" % def["id"])
+	for branch: Dictionary in Content.LEGACY_BRANCHES:
+		check(Content.LEGACY_PERKS.any(func(def: Dictionary) -> bool: return def["branch"] == branch["id"]), "branch %s has perks" % branch["id"])
+		check(PerkPanel.layout_rows(branch["id"], Content.LEGACY_PERKS).size() >= 1, "...and lays out as a tree")
+
+
+func test_each_legacy_perk() -> void:
+	var tested := {}
+	var g := legacy_game(20)
+	check(g.get_legacy_perk_status("scouting_network") == "locked" and not g.buy_legacy_perk("scouting_network"), "a child waits for its parent")
+	var mult := g.get_legacy_mult()
+	# assistant_coach: every cycle starts with Automation, Shopping List and Comp Registration (on).
+	check(g.buy_legacy_perk("assistant_coach") and g.legacy == 19 and g.get_legacy_mult() < mult, "buying spends Legacy (and its bonus)")
+	check(g.has_perk("automation") and g.has_perk("auto_upgrades") and g.has_perk("auto_compete") and g.is_auto_on("upgrades")
+			and not g.is_auto_on("compete"), "Assistant Coach: the auto-buyers at once; Comp Registration stays off mid-run (it could end the run)")
+	tested["assistant_coach"] = true
+	# scouting_network: and Team Manager, Puzzle Scout and the Coach.
+	check(g.buy_legacy_perk("scouting_network") and g.has_perk("auto_helpers") and g.has_perk("auto_puzzles") and g.is_coach_unlocked(),
+			"Scouting Network: Team Manager, Puzzle Scout and the Coach")
+	tested["scouting_network"] = true
+	# circuit_veteran: the Competition Circuit.
+	check(g.buy_legacy_perk("circuit_veteran") and g.is_system_unlocked("competitions"), "Circuit Veteran: Competitions open")
+	tested["circuit_veteran"] = true
+	# legends_invitational: the sixth tier, once a World Cup medal is in too.
+	g.competition_medals["worlds:2x2"] = 1
+	check(not g.is_competition_tier_open("legends"), "the Legends Invitational needs its perk")
+	check(g.buy_legacy_perk("legends_invitational") and g.is_competition_tier_open("legends"), "Legends Invitational: the sixth tier opens")
+	g.competition_medals.erase("worlds:2x2")
+	check(not g.is_competition_tier_open("legends"), "...after a World Cup medal, like any tier")
+	tested["legends_invitational"] = true
+	# hard_trials: three more challenges.
+	check(not g.is_challenge_open("bare_hands"), "Hard Trials' challenges wait for it")
+	check(g.buy_legacy_perk("hard_trials") and g.is_challenge_open("bare_hands") and g.is_challenge_open("solo_act")
+			and g.is_challenge_open("pro_bono"), "Hard Trials: three new challenge runs")
+	tested["hard_trials"] = true
+	# trophy_cabinet: ×1.5 trophies.
+	var gain_mult := g.get_trophy_gain_mult()
+	check(g.buy_legacy_perk("trophy_cabinet"), "test setup: Trophy Cabinet")
+	check_near(g.get_trophy_gain_mult(), gain_mult * 1.5, "Trophy Cabinet: championships give 50 % more trophies")
+	tested["trophy_cabinet"] = true
+	# family_business: helpers ×2.
+	var friend := g.get_building_mps("friend")
+	check(g.buy_legacy_perk("family_business"), "test setup: Family Business")
+	check_near(g.get_building_mps("friend"), friend * 2.0, "Family Business: helpers ×2")
+	tested["family_business"] = true
+	# old_hands: Warm-up Routine and Big Cube Prep: the 3×3 and 4×4 open at once.
+	check(g.buy_legacy_perk("old_hands") and g.has_perk("warm_up") and g.has_perk("big_cube_prep") and g.is_puzzle_unlocked("4x4"),
+			"Old Hands: the 3×3 and 4×4 at once")
+	tested["old_hands"] = true
+	# Through a Hall of Fame: the Legacy perks stay, and what they start with is there again.
+	g.cycle_trophies = 400.0
+	check(g.enter_hall_of_fame() == 2, "test setup: another Hall of Fame")
+	check(g.legacy_perks.size() == Content.LEGACY_PERKS.size(), "Legacy perks are kept through the Hall of Fame")
+	check(g.has_perk("auto_compete") and g.is_auto_on("compete") and g.is_coach_unlocked() and g.is_system_unlocked("competitions")
+			and g.is_puzzle_unlocked("4x4") and g.perks.size() == 9,
+			"...the new cycle starts with what they promise, Comp Registration on (9 trophy perks: %s)" % [g.perks.keys()])
+	g.competition_medals["continental:2x2"] = 1  # (the World Cup opens with a Continental medal, the Legends with a World Cup one)
+	g.competition_medals["worlds:2x2"] = 1
+	check(g.is_competition_tier_open("legends") and g._coach_tier() == "worlds",
+			"Coach rules enter the World Cup, not the 12-hour Legends Invitational (entered by hand)")
+	g.competition_medals.clear()
+	for def: Dictionary in Content.LEGACY_PERKS:
+		check(tested.has(def["id"]), "Legacy perk %s has a test" % def["id"])
+	# Save: kept; a child without its parent is dropped; v24 -> v25: none.
+	var data := g.get_save_data()
+	var loaded := new_game()
+	loaded.apply_save_data(JSON.parse_string(JSON.stringify(data)), float(data["saved_at"]))
+	check(loaded.legacy_perks.size() == g.legacy_perks.size() and loaded.has_legacy_perk("legends_invitational")
+			and loaded.is_system_unlocked("legends_tier"), "Legacy perks are saved")
+	var bad: Dictionary = JSON.parse_string(JSON.stringify(data))
+	bad["hall_of_fame"]["perks"] = ["scouting_network", "banana", "trophy_cabinet"]
+	var damaged := new_game()
+	damaged.apply_save_data(bad, float(data["saved_at"]))
+	check(damaged.legacy_perks.keys() == ["trophy_cabinet"], "a perk without its parent and unknown ids are dropped (%s)" % [damaged.legacy_perks.keys()])
+	var v24: Dictionary = JSON.parse_string(JSON.stringify(data))
+	v24["version"] = 24
+	v24["hall_of_fame"].erase("perks")
+	var old := new_game()
+	old.apply_save_data(v24, float(data["saved_at"]))
+	check(old.legacy_perks.is_empty() and int(old.get_save_data()["version"]) == GameState.SAVE_VERSION, "v24 → v25: no Legacy perks")
+	for game: GameState in [g, loaded, damaged, old]:
+		game.free()
+
+
+## 8.7: the Legacy perk tree, opened from the Hall of Fame screen; buying through its nodes.
+func test_legacy_panel() -> void:
+	var game: GameState = root.get_node("Game")
+	game.persistence_enabled = false
+	game.reset_state()
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	game.cheat_add_solves(GameState.solves_for_trophies(100))
+	game.compete()
+	game.enter_hall_of_fame()
+	game.legacy = 3
+	main.open_compete()
+	main.open_hall()
+	check(main.hall_panel.legacy_button.visible, "after a Hall of Fame: a Legacy perks button on its screen")
+	main.hall_panel.legacy_button.pressed.emit()
+	var panel: PerkPanel = main.legacy_panel
+	check(panel.visible and panel.legacy and panel._title.text == "Legacy Perks" and panel._nodes.size() == Content.LEGACY_PERKS.size(),
+			"it opens the Legacy perk tree, one node per perk")
+	check(main._overlay_open(), "...as an overlay")
+	(panel._nodes["trophy_cabinet"] as PerkNode).pressed.emit()
+	check(game.has_legacy_perk("trophy_cabinet") and game.legacy == 2, "pressing a node buys it")
+	main._refresh()
+	check((panel._nodes["trophy_cabinet"] as PerkNode).status == "owned" and (panel.get_node("%TrophyChip") as StatChip).get_text() == "2 unspent Legacy",
+			"the tree and its header update")
+	main._process(0.016)
+	check(main._overlay_open() and game.auto_compete_held, "auto-Compete waits while the Legacy perks are open")
+	main.open_goals(2)
+	check(main.goals_panel._bonus_rows["legacy_perks"].text.contains("trophies per championship"), "Stats: the Legacy perks' bonus row")
+	main.goals_panel.close()
+	panel.close()
+	main.free()
+	game.reset_state()
+
+
 ## 8.6: the Hall of Fame screen, reached from the Compete screen.
 func test_hall_of_fame_screen() -> void:
 	var game: GameState = root.get_node("Game")
@@ -6941,7 +7092,7 @@ func test_hall_of_fame_screen() -> void:
 
 func test_challenge_data() -> void:
 	var ids := {}
-	check(Content.CHALLENGES.size() >= 6 and Content.CHALLENGES.size() <= 9, "6 to 9 challenges (%d)" % Content.CHALLENGES.size())
+	check(Content.CHALLENGES.size() >= 6 and Content.CHALLENGES.size() <= 12, "6 to 9 challenges, plus 8.7's Hard Trials (%d)" % Content.CHALLENGES.size())
 	var rules := {}
 	for def: Dictionary in Content.CHALLENGES:
 		check(not ids.has(def["id"]) and Content.get_challenge(def["id"]) == def, "challenge ids are unique (%s)" % def["id"])
@@ -7179,8 +7330,9 @@ func test_challenge_screen() -> void:
 	game.cheat_add_solves(GameState.solves_for_trophies(1))
 	game.compete()
 	main.open_compete()
-	check(panel._next_run.visible and panel._option_buttons.size() == Content.CHALLENGES.size() + 1 and panel._option_buttons[""].button_pressed,
-			"after it: a normal run and every challenge to pick from")
+	var open_challenges := Content.CHALLENGES.filter(func(def: Dictionary) -> bool: return game.is_challenge_open(def["id"]))
+	check(panel._next_run.visible and panel._option_buttons.size() == open_challenges.size() + 1 and open_challenges.size() == 7
+			and panel._option_buttons[""].button_pressed, "after it: a normal run and every open challenge to pick from (not Hard Trials')")
 	panel._option_buttons["one_handed"].pressed.emit()
 	check(game.next_challenge == "one_handed" and panel._option_buttons["one_handed"].button_pressed and not panel._option_buttons[""].button_pressed
 			and panel._option_text.text.contains("tap moves ×2"), "picking one shows its rule and reward: %s" % panel._option_text.text)

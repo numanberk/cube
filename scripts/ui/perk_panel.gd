@@ -1,6 +1,7 @@
 class_name PerkPanel
 extends Control
-## The trophy perk tree (task 6.3): one column per branch of Content.PERK_BRANCHES, each a small tree of PerkNodes
+## The trophy perk tree (task 6.3), or with `legacy` on the Legacy perk tree (8.7, Content.LEGACY_BRANCHES /
+## LEGACY_PERKS, bought with Legacy points): one column per branch of Content.PERK_BRANCHES, each a small tree of PerkNodes
 ## (a node sits one row below the perk it needs) joined by lines. Display only: main.gd opens it and refreshes it with
 ## set_view() (a view per perk from Game), and buys a perk when a node emits `perk_pressed`.
 ## Escape, Close or a click outside close it.
@@ -19,6 +20,11 @@ const COLUMN_WIDTH := 2.0 * 116.0 + 14.0
 @onready var _trophy_chip: StatChip = %TrophyChip
 @onready var _bonus_chip: StatChip = %BonusChip
 @onready var _branches: HBoxContainer = %Branches
+@onready var _title: Label = %Title
+@onready var _title_icon: IconSticker = %TitleIcon
+@onready var _intro: Label = %Intro
+
+@export var legacy := false  ## 8.7: the Legacy perk tree instead of the trophy one
 
 var _nodes: Dictionary = {}   ## perk id -> PerkNode
 var _areas: Dictionary = {}   ## branch id -> the Control its nodes and lines are drawn in
@@ -26,6 +32,11 @@ var _owned: Dictionary = {}   ## perk id -> true, for the line colours
 
 
 func _ready() -> void:
+	if legacy:
+		_title.text = "Legacy Perks"
+		_title_icon.texture = Content.icon("museum")
+		_intro.text = "Legacy perks are yours for good: they stay through every Hall of Fame. Only unspent Legacy adds to your moves (+%s %% each), so every perk costs some of that bonus." \
+				% Num.format(float(Content.HALL_OF_FAME["bonus_per_point"]) * 100.0)
 	_close.pressed.connect(close)
 	_dim.gui_input.connect(_on_dim_input)
 	_build()
@@ -58,11 +69,24 @@ func set_view(header: Dictionary, views: Dictionary) -> void:
 		area.queue_redraw()
 
 
+## The perks and branches this tree shows.
+func perk_list() -> Array:
+	return Content.LEGACY_PERKS if legacy else Content.PERKS
+
+
+func branch_list() -> Array:
+	return Content.LEGACY_BRANCHES if legacy else Content.PERK_BRANCHES
+
+
+func _perk_def(id: String) -> Dictionary:
+	return Content.get_legacy_perk(id) if legacy else Content.get_perk(id)
+
+
 ## Rows of perk ids for one branch: row 0 is the branch's first node, then each node one row below its parent.
-static func layout_rows(branch_id: String) -> Array:
+static func layout_rows(branch_id: String, perks: Array = Content.PERKS) -> Array:
 	var depth := {}
 	var rows: Array = []
-	for def: Dictionary in Content.PERKS:  # parents come before their children in Content.PERKS
+	for def: Dictionary in perks:  # parents come before their children in the list
 		if def["branch"] != branch_id:
 			continue
 		var d := 0
@@ -76,7 +100,7 @@ static func layout_rows(branch_id: String) -> Array:
 
 
 func _build() -> void:
-	for branch: Dictionary in Content.PERK_BRANCHES:
+	for branch: Dictionary in branch_list():
 		var column := VBoxContainer.new()
 		column.theme_type_variation = &"TightBox"
 		column.custom_minimum_size = Vector2(COLUMN_WIDTH, 0)
@@ -94,7 +118,7 @@ func _build() -> void:
 		column.add_child(blurb)
 		var area := Control.new()
 		area.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var rows := layout_rows(branch["id"])
+		var rows := layout_rows(branch["id"], perk_list())
 		area.custom_minimum_size = Vector2(COLUMN_WIDTH, rows.size() * NODE_SIZE.y + maxi(0, rows.size() - 1) * GAP.y)
 		for r in rows.size():
 			var row: Array = rows[r]
@@ -102,7 +126,7 @@ func _build() -> void:
 			for i in row.size():
 				var node: PerkNode = PerkNodeScene.instantiate()
 				var x := (COLUMN_WIDTH - row_width) * 0.5 + i * (NODE_SIZE.x + GAP.x)
-				var parents: Array = Content.get_perk(String(row[i])).get("requires", [])
+				var parents: Array = _perk_def(String(row[i])).get("requires", [])
 				if row.size() == 1 and parents.size() == 1 and _nodes.has(str(parents[0])):
 					x = (_nodes[str(parents[0])] as PerkNode).position.x  # a lone child sits right under its parent
 				node.position = Vector2(x, r * (NODE_SIZE.y + GAP.y))
@@ -118,7 +142,7 @@ func _build() -> void:
 
 ## A line from each perk's parent down to it: bright once the perk is owned.
 func _draw_lines(area: Control, branch_id: String) -> void:
-	for def: Dictionary in Content.PERKS:
+	for def: Dictionary in perk_list():
 		if def["branch"] != branch_id or not _nodes.has(def["id"]):
 			continue
 		var child: PerkNode = _nodes[def["id"]]

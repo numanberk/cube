@@ -505,6 +505,13 @@ const CHALLENGES: Array[Dictionary] = [
 		"rule": {"type": "no_lab"}, "goal": 1, "reward": {"type": "global_mult", "value": 1.1}, "reward_text": "+10 % all moves"},
 	{"id": "charity_tour", "name": "Charity Tour", "icon": "prize_money", "text": "Every solve pays a quarter of its Solves.",
 		"rule": {"type": "solve_value_mult", "value": 0.25}, "goal": 1, "reward": {"type": "solve_value_mult", "value": 1.25}, "reward_text": "+25 % Solves per solve"},
+	# 8.7: the Legacy perk Hard Trials opens these (`system`)
+	{"id": "bare_hands", "name": "Bare Hands", "icon": "lube", "text": "Your taps make a tenth of the moves.", "system": "hard_challenges",
+		"rule": {"type": "tap_mult", "value": 0.1}, "goal": 1, "reward": {"type": "tap_mult", "value": 3.0}, "reward_text": "tap moves ×3"},
+	{"id": "solo_act", "name": "Solo Act", "icon": "friend", "text": "Only your first two kinds of helper.", "system": "hard_challenges",
+		"rule": {"type": "helper_limit", "value": 2}, "goal": 1, "reward": {"type": "helper_mult", "value": 1.5}, "reward_text": "+50 % helper moves"},
+	{"id": "pro_bono", "name": "Pro Bono", "icon": "sponsorship", "text": "Every solve pays a tenth of its Solves.", "system": "hard_challenges",
+		"rule": {"type": "solve_value_mult", "value": 0.1}, "goal": 1, "reward": {"type": "global_mult", "value": 1.15}, "reward_text": "+15 % all moves"},
 ]
 
 
@@ -555,7 +562,7 @@ const HALL_OF_FAME := {
 	"divisor": 100.0,
 	"bonus_per_point": 0.25,
 	"keeps": [
-		"Legacy points",
+		"Legacy points and Legacy perks",
 		"Achievements and their bonus",
 		"Cube Collection and Comp Kit",
 		"Puzzle mastery levels",
@@ -572,6 +579,57 @@ const HALL_OF_FAME := {
 		"Everything a championship resets",
 	],
 }
+
+## Legacy perks (task 8.7, PLAN §4.4): bought with Legacy points (each one spent gives up +25 % moves, like trophies),
+## kept through every Hall of Fame. Later layers automate earlier ones (Revolution Idle), and every branch adds
+## something new to do (Idle Pins' weak spot was a second layer that's only a bigger number).
+##   id, branch, icon, name, description, cost (Legacy), requires (ids), effect:
+##     {"type": "start_perks", "perks": [trophy perk ids]}: every Hall of Fame cycle starts with these trophy perks
+##       (free; auto-buyers among them switched on, Comp Registration too: the point is to automate it)
+##     {"type": "unlock", "system": id}: opens a system (a competition tier or challenges with that `system`)
+##     an upgrade effect (multiplying), e.g. {"type": "trophy_gain_mult", "value": 1.5}
+const LEGACY_BRANCHES := [
+	{"id": "coaching", "name": "Coaching", "description": "Every cycle starts with your automation in place."},
+	{"id": "legends", "name": "Legends", "description": "Bigger stages and a team that never forgets the circuit."},
+	{"id": "trials", "name": "Trials", "description": "Harder challenge runs, with bigger rewards."},
+	{"id": "heritage", "name": "Heritage", "description": "Start ahead and win more, every cycle."},
+]
+
+const LEGACY_PERKS := [
+	{"id": "assistant_coach", "branch": "coaching", "icon": "club_coaching", "name": "Assistant Coach",
+		"description": "Every Hall of Fame cycle starts with Automation, Shopping List and Comp Registration, switched on: the championships run themselves.",
+		"cost": 1, "requires": [], "effect": {"type": "start_perks", "perks": ["automation", "auto_upgrades", "auto_compete"]}},
+	{"id": "scouting_network", "branch": "coaching", "icon": "talent_scouts", "name": "Scouting Network",
+		"description": "Every cycle also starts with Team Manager, Puzzle Scout and the Coach.",
+		"cost": 2, "requires": ["assistant_coach"],
+		"effect": {"type": "start_perks", "perks": ["auto_helpers", "auto_puzzles", "coach"]}},
+	{"id": "circuit_veteran", "branch": "legends", "icon": "competition", "name": "Circuit Veteran",
+		"description": "Every cycle starts with the Competition Circuit: Competitions stay open through the Hall of Fame.",
+		"cost": 1, "requires": [], "effect": {"type": "start_perks", "perks": ["comp_circuit"]}},
+	{"id": "legends_invitational", "branch": "legends", "icon": "federation_rankings", "name": "Legends Invitational",
+		"description": "A sixth competition after the World Cup: 12 hours, the strongest field, the biggest medals.",
+		"cost": 2, "requires": ["circuit_veteran"], "effect": {"type": "unlock", "system": "legends_tier"}},
+	{"id": "hard_trials", "branch": "trials", "icon": "speed_practice", "name": "Hard Trials",
+		"description": "Three new challenge runs with harsher rules and bigger rewards.",
+		"cost": 2, "requires": [], "effect": {"type": "unlock", "system": "hard_challenges"}},
+	{"id": "trophy_cabinet", "branch": "heritage", "icon": "stat_trophy", "name": "Trophy Cabinet",
+		"description": "World Championships give 50 % more trophies.",
+		"cost": 1, "requires": [], "effect": {"type": "trophy_gain_mult", "value": 1.5}},
+	{"id": "old_hands", "branch": "heritage", "icon": "big_cubes", "name": "Old Hands",
+		"description": "Every cycle starts with Warm-up Routine and Big Cube Prep: each run opens with the 3×3 and 4×4.",
+		"cost": 3, "requires": ["trophy_cabinet"], "effect": {"type": "start_perks", "perks": ["warm_up", "big_cube_prep"]}},
+	{"id": "family_business", "branch": "heritage", "icon": "club", "name": "Family Business",
+		"description": "Every helper makes twice the moves.",
+		"cost": 2, "requires": ["trophy_cabinet"], "effect": {"type": "helper_mult", "value": 2.0}},
+]
+
+
+static func get_legacy_perk(id: String) -> Dictionary:
+	for def: Dictionary in LEGACY_PERKS:
+		if def["id"] == id:
+			return def
+	return {}
+
 
 ## Trophy perk tree (task 6.3, PLAN §4.4): permanent perks bought with trophies, kept through every championship.
 ## Spending is a trade (owner, 2026-11-06): only UNSPENT trophies give +2 % moves each, so a perk costs that bonus.
@@ -1352,6 +1410,9 @@ const COMPETITIONS := {
 		{"id": "national", "name": "National Championship", "seconds": 7200.0, "field": 24, "rounds": [12, 0], "rating": 8.5, "weight": 3},
 		{"id": "continental", "name": "Continental Championship", "seconds": 14400.0, "field": 32, "rounds": [16, 8, 0], "rating": 11.0, "weight": 4},
 		{"id": "worlds", "name": "World Cup", "seconds": 28800.0, "field": 48, "rounds": [24, 12, 0], "rating": 13.0, "weight": 5},
+		# 8.7: opened by the Legacy perk Legends Invitational (`system`), after a World Cup medal like any tier
+		{"id": "legends", "name": "Legends Invitational", "seconds": 43200.0, "field": 32, "rounds": [16, 8, 0], "rating": 15.0,
+			"weight": 7, "system": "legends_tier"},
 	],
 	"events": {
 		"2x2": {"start": 15.0, "floor": 1.2},

@@ -78,6 +78,7 @@ var _lamp_center := Vector2(-1.0, -1.0)  ## last lamp_center sent to the backgro
 @onready var goals_button: Button = %GoalsButton
 @onready var goals_panel: GoalsPanel = %GoalsPanel
 @onready var hall_panel: HallPanel = %HallPanel
+@onready var legacy_panel: PerkPanel = %LegacyPanel
 @onready var toast: Toast = %Toast
 
 var _helper_cards: Dictionary = {}    ## building id -> ShopCard
@@ -138,7 +139,12 @@ func _ready() -> void:
 	compete_panel.venue_picked.connect(func(id: String) -> void: Game.set_next_venue(id))
 	compete_panel.hall_pressed.connect(open_hall)
 	hall_panel.enter_pressed.connect(func() -> void: Game.enter_hall_of_fame())
-	hall_panel.closed.connect(func() -> void: Audio.set_music_override(""))
+	hall_panel.legacy_pressed.connect(open_legacy)
+	legacy_panel.perk_pressed.connect(func(id: String) -> void: Game.buy_legacy_perk(id))
+	hall_panel.closed.connect(func() -> void:
+		if not _is_up(legacy_panel):  # (the Legacy perks, opened from it, play "Finals" on)
+			Audio.set_music_override(""))
+	legacy_panel.closed.connect(func() -> void: Audio.set_music_override(""))
 	Game.hall_of_fame_entered.connect(_on_hall_of_fame_entered)
 	Game.challenge_changed.connect(_refresh)
 	Game.challenge_started.connect(_on_challenge_started)
@@ -196,7 +202,7 @@ func _process(delta: float) -> void:
 	var stage := puzzle_view.get_global_rect()
 	toast.corner_rect = Rect2(stage.position, Vector2(stage.size.x, stage_overlay.global_position.y - stage.position.y))
 	Game.automation_paused = welcome_panel.visible  # auto-buyers (6.3b) wait until "Welcome back" is collected
-	Game.auto_compete_held = solve_station.visible or compete_panel.visible or hall_panel.visible  # never reset the run under the player
+	Game.auto_compete_held = solve_station.visible or compete_panel.visible or hall_panel.visible or legacy_panel.visible  # never reset the run under the player
 	if _goal_bar_mode():  # the goal the label names (from the last _refresh's get_goals(3), 7.10)
 		solve_progress.value = float(_top_goal.get("progress", 1.0))
 	else:
@@ -255,7 +261,8 @@ func _learned_methods() -> Array:
 
 ## Is a panel over the main screen? One fading out (V.6) already counts as closed.
 func _overlay_open() -> bool:
-	for panel: Control in [settings_panel, welcome_panel, solve_station, compete_panel, perk_panel, goals_panel, hall_panel]:
+	for panel: Control in [settings_panel, welcome_panel, solve_station, compete_panel, perk_panel, goals_panel, hall_panel,
+			legacy_panel]:
 		if _is_up(panel):
 			return true
 	return false
@@ -1305,6 +1312,34 @@ func open_hall() -> void:
 	compete_panel.close()
 
 
+## The Legacy perk tree (8.7), from the Hall of Fame screen (which closes; "Finals" plays on).
+func open_legacy() -> void:
+	legacy_panel.open(_legacy_header(), _legacy_views())
+	hall_panel.close()
+
+
+func _legacy_header() -> Dictionary:
+	return {"trophies": Num.format(float(Game.legacy)), "unit": "unspent Legacy",
+		"bonus": "+%s %%" % Num.format(roundf((Game.get_legacy_mult() - 1.0) * 100.0))}
+
+
+## A PerkNode view for every Legacy perk, from Game.
+func _legacy_views() -> Dictionary:
+	var views := {}
+	for def: Dictionary in Content.LEGACY_PERKS:
+		var id: String = def["id"]
+		var needs := PackedStringArray()
+		for need: Variant in def.get("requires", []):
+			if not Game.has_legacy_perk(str(need)):
+				needs.append(Content.get_legacy_perk(str(need)).get("name", str(need)))
+		views[id] = {"icon": Content.icon(def["icon"]), "title": def["name"], "description": def["description"],
+			"cost": int(def["cost"]), "status": Game.get_legacy_perk_status(id), "affordable": Game.can_buy_legacy_perk(id),
+			"needs": " and ".join(needs), "have": Num.format(float(Game.legacy)),
+			"bonus": Num.format(float(Content.HALL_OF_FAME["bonus_per_point"]) * 100.0),
+			"units": ["Legacy", "Legacy"], "kept": "Owned. Kept through every Hall of Fame."}
+	return views
+
+
 ## The second prestige: like a championship, the screen goes back to the 2×2; the news feed says what happened.
 func _on_hall_of_fame_entered(legacy_won: int) -> void:
 	hall_panel.close()
@@ -1331,6 +1366,8 @@ func _refresh_compete() -> void:
 		compete_panel.hall_button.visible = Game.is_hall_of_fame_visible()
 	if hall_panel.visible:
 		hall_panel.set_preview(Game.get_hall_of_fame_preview())
+	if legacy_panel.visible:
+		legacy_panel.set_view(_legacy_header(), _legacy_views())
 	var running := Content.get_challenge(Game.challenge)
 	var here := Content.get_venue(Game.venue)
 	challenge_badge.visible = not running.is_empty() or not here.is_empty()
@@ -1445,6 +1482,8 @@ func next_run_view() -> Dictionary:
 	var running := Content.get_challenge(Game.challenge)
 	var options: Array[Dictionary] = [{"id": "", "name": "Normal run", "picked": Game.next_challenge == ""}]
 	for def: Dictionary in Content.CHALLENGES:
+		if not Game.is_challenge_open(String(def["id"])):
+			continue  # 8.7: Hard Trials' challenges show once the Legacy perk is bought
 		options.append({"id": def["id"], "name": def["name"], "text": def["text"], "reward": def["reward_text"],
 				"done": Game.is_challenge_done(String(def["id"])), "picked": Game.next_challenge == def["id"],
 				"running": Game.challenge == def["id"]})

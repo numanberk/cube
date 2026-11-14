@@ -49,12 +49,13 @@ func set_view(view: Dictionary) -> void:
 	status = view.get("status", "locked")
 	affordable = view.get("affordable", false) and status == "available"
 	var cost := int(view.get("cost", 0))
-	var cost_text := "%s %s" % [Num.format(float(cost)), "trophy" if cost == 1 else "trophies"]
+	var units: Array = view.get("units", ["trophy", "trophies"])  # 8.7: Legacy perks cost Legacy
+	var cost_text := "%s %s" % [Num.format(float(cost)), units[0] if cost == 1 else units[1]]
 	_name.text = _title
 	match status:
 		"owned":
 			_cost.text = "Owned"
-			_note = "Owned. Kept in every run."
+			_note = String(view.get("kept", "Owned. Kept in every run."))
 		"soon":
 			_cost.text = "Soon"
 			_note = "%s. Costs %s." % [view.get("soon", "Coming soon"), cost_text]
