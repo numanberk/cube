@@ -631,10 +631,12 @@ Small tasks; any order, but 7.6 needs a save change. D18 answered (owner, 2026-1
       *Done when:* tests cover each twist, the offer and the save, the pacing targets still pass, and there's a screenshot.
       *(Done 2026-11-14: 6 cities, 3 on offer per championship, in the Compete screen's Next run column; save v22.
       Shots: `docs/screenshots/8.4b-venues/`.)*
-- [ ] **8.5 Coach rules (PR) [D11]:** Perfect Tower-style automation without code: a list of if/then rules picked from
+- [x] **8.5 Coach rules (PR) [D11]:** Perfect Tower-style automation without code: a list of if/then rules picked from
       menus (If <helper costs < X % of Solves / trophy gain ≥ N / a research slot is free> → <buy / Compete / start
       research>). Unlocked late in the Automation branch. Every rule shows exactly what it will do.
       *Done when:* tests cover each condition and action type, and there's a screenshot.
+      *(Done 2026-11-14: the Coach perk (60 trophies, after Comp Registration), up to 8 rules in the Auto tab; save v23.
+      Shot: `docs/screenshots/8.5-coach/`.)*
 
 - [ ] **8.6 Hall of Fame reset + save version bump (PR) [D12]:** a second prestige layer. Entering the Hall of Fame resets
       championships (trophies, the trophy tree except what Legacy perks keep) and everything a championship resets, for

@@ -2,6 +2,32 @@
 
 Newest first. Every session adds an entry: what changed, what's unfinished, notes for the next session.
 
+## 2026-11-14 — Task 8.5: Coach rules (save v23)
+- **The Coach perk** (Automation branch, 60 trophies, after Comp Registration) opens **Coach rules** at the bottom of the
+  shop's Auto tab: up to 8 rules, each "If <condition> <option> then <action> <option>", picked from menus (D11: no
+  scripting). Conditions (`Content.COACH`): always · a helper costs under 1–100 % of your Solves (the helper the
+  action would buy, else the cheapest) · a championship would give at least N trophies · the Lab is free · no
+  competition is running · Solves at least N. Actions: buy a helper (the cheapest, or a named one; one a tick) · buy
+  every affordable upgrade (choices stay yours) · unlock the next puzzle · start the cheapest Lab project · enter the
+  best open competition with a puzzle · compete.
+- **Every rule says what it would do now** under it: "Now: would buy a Cubing Club for 1.15B Solves", "Now: waiting:
+  the condition isn't true yet", "Now: off". On/Off, ↑/↓ (rules run in order), × per rule; "+ Add a rule".
+- **Rules (GameState):** `coach_rules`, `make_coach_rule`, `is_valid_coach_rule`, `add/set/remove/move_coach_rule`,
+  `is_coach_condition_met`, `preview_coach_action`, `describe_coach_rule`, `run_coach_rules()` (in `run_automation`,
+  after Puzzle Scout and Shopping List, before Team Manager, so a rule ready this tick acts first; Team Manager doesn't
+  save up for a rule that's still waiting; a rule that competes ends the tick). Compete waits while a panel holds it.
+- **Safety:** a new rule is added **Off**, and any menu edit switches a rule Off: it acts only once the player turns it
+  on as it now reads (a half-made "compete" rule must never end a run).
+- Menus list only helpers and puzzles met so far (no spoilers); "a"/"an".
+- **Review fixes (diff-reviewer):** the Off-by-default safety above; validation without script errors on odd saved
+  types; the "a Orbital" grammar; comments. **Left as is:** an "enter a competition" rule enters the next one about a
+  second after one ends, so its result card is gone from the Competitions tab by then (the pop and the news line still
+  show it).
+- **Save v23:** `"coach": [rules]` (invalid rules dropped, JSON's float numbers fixed); v22 → v23: none.
+- Parameter menus size to what's picked (`fit_to_longest_item` off) and use the ToggleChip style.
+- `AUTO=coach` screenshot option. Tests: `test_coach_rules` (each condition, each action, order, edit, describe,
+  save), `test_coach_screen`. Screenshot: `docs/screenshots/8.5-coach/`.
+
 ## 2026-11-14 — Task 8.4b: championship venues
 - **Data (`Content.VENUES`):** six host cities, each a twist (something better, something worse): Melbourne (4×4 and
   bigger ×3, the 2×2 ×0.5), Tokyo (taps ×3, helpers ×0.8), Las Vegas (Golden Scrambles twice as often, Solves per

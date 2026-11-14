@@ -626,6 +626,9 @@ const PERKS := [
 	{"id": "auto_compete", "branch": "automation", "icon": "federation_rankings", "name": "Comp Registration",
 		"description": "Competes by itself once a championship would give the trophies you set.", "cost": 40,
 		"requires": ["auto_upgrades"], "effect": {"type": "unlock", "system": "auto_compete"}},
+	{"id": "coach", "branch": "automation", "icon": "club_coaching", "name": "Coach",
+		"description": "Coach rules in the Auto tab: up to 8 \"if this, then that\" rules picked from menus, checked every second.",
+		"cost": 60, "requires": ["auto_compete"], "effect": {"type": "unlock", "system": "coach"}},
 ]
 
 ## Auto-buyers (task 6.3b): bought as Automation perks (each unlocks the system "auto_<kind>"), switched on and off in
@@ -641,6 +644,32 @@ const AUTOMATION := {
 	"kinds": ["helpers", "upgrades", "puzzles", "compete"],
 	"compete_at_default": 25,
 	"helper_buys_per_tick": 100,
+}
+
+
+## Coach rules (task 8.5, D11: menus, no scripting): up to `max_rules` "if <condition> then <action>" rules, checked in
+## order every automation tick (after the auto-buyers). Each condition and action has one parameter picked from a
+## menu (`options`); the Auto tab shows, for each rule, exactly what it would do right now.
+##   conditions: id -> {name, param (what the menu picks), options}
+##   actions: id -> {name, param, options}; "helper" options are "cheapest" + every helper id (filled in by the screen)
+const COACH := {
+	"max_rules": 8,
+	"conditions": {
+		"always": {"name": "Always", "param": ""},
+		"helper_cheap": {"name": "A helper costs under", "param": "percent", "options": [1, 5, 10, 25, 50, 100]},
+		"trophies_at": {"name": "A championship would give at least", "param": "trophies", "options": [1, 5, 10, 25, 50, 100, 250, 1000]},
+		"lab_free": {"name": "The Lab is free", "param": ""},
+		"no_competition": {"name": "No competition is running", "param": ""},
+		"solves_at": {"name": "Solves at least", "param": "solves", "options": [1e3, 1e6, 1e9, 1e12, 1e15, 1e18]},
+	},
+	"actions": {
+		"buy_helper": {"name": "Buy", "param": "helper"},
+		"buy_upgrades": {"name": "Buy every affordable upgrade", "param": ""},
+		"unlock_puzzle": {"name": "Unlock the next puzzle", "param": ""},
+		"start_research": {"name": "Start the cheapest Lab project", "param": ""},
+		"enter_competition": {"name": "Enter the best open competition with", "param": "puzzle"},
+		"compete": {"name": "Compete (World Championship)", "param": ""},
+	},
 }
 
 

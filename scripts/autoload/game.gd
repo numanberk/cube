@@ -40,7 +40,7 @@ signal golden_expired
 signal golden_finished(success: bool, buff: Dictionary)  ## a hand solve was recorded, edited or deleted (Solve Station)
 
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 22  ## v2 (4.2): parallel puzzles; v3 (4.6): mastery; v4 (5.1): methods; v5 (S.2): solve records;
+const SAVE_VERSION := 23  ## v2 (4.2): parallel puzzles; v3 (4.6): mastery; v4 (5.1): methods; v5 (S.2): solve records;
                           ## v6 (S.6): Golden Scramble timer + active buff; v7 (S.4): algorithm drill records;
                           ## v8 (S.5): daily scramble results + reward; v9 (5.6): Algorithm Lab research;
                           ## v10 (6.2): World Championships (trophies, run Solves, puzzles reached); v11 (6.3): trophy perks;
@@ -49,7 +49,8 @@ const SAVE_VERSION := 22  ## v2 (4.2): parallel puzzles; v3 (4.6): mastery; v4 (
                           ## v17 (7.4a): Comp Kit; v18 (7.6/7.8): Legendary pity counter, new career moments seen;
                           ## v19 (8.3a): competitions (the running one, medals, records);
                           ## v20 (8.3b): Competition Circuit is buyable (granted to owners of its child perks);
-                          ## v21 (8.4): challenge runs (running, next, done); v22 (8.4b): host cities (venue, next_venue)
+                          ## v21 (8.4): challenge runs (running, next, done); v22 (8.4b): host cities (venue, next_venue);
+                          ## v23 (8.5): Coach rules
 const AUTOSAVE_INTERVAL := 10.0
 const MAX_OFFLINE_SECONDS := 8.0 * 3600.0  ## the base offline cap; "offline_hours" perks add to it (get_offline_cap_seconds)
 const MIN_OFFLINE_SECONDS := 10.0
@@ -90,6 +91,8 @@ var _solve_bests: Dictionary = {}  ## puzzle id -> {"single": s, 5: s, 12: s, ..
 ## every puzzle. Won by compete() (6.2), saved (v10), spent by the perk tree later (6.3).
 var trophies := 0
 var perks: Dictionary = {}      ## trophy perks bought (6.3): perk id -> true; kept through every championship
+## Coach rules (8.5, saved): [{when: {type, value}, then: {type, value}, on: bool}], checked in order every tick.
+var coach_rules: Array[Dictionary] = []
 var automation: Dictionary = {}  ## auto-buyers (6.3b, saved): kind -> on (bool) for Content.AUTOMATION kinds, + "compete_at"
 var automation_running := false  ## true while run_automation() buys: the UI keeps quiet about those purchases
 var automation_paused := false   ## set by the UI while "Welcome back" is open: no auto-buyer runs (6.3b)
@@ -930,6 +933,234 @@ func set_auto(kind: String, on: bool) -> void:
 		automation[kind] = on
 
 
+# --- Coach rules (task 8.5, D11) -------------------------------------------------------------
+
+var coach_competed := false  ## a rule just competed this tick (the rest of the tick stops: a new run began)
+
+
+func is_coach_unlocked() -> bool:
+	return is_system_unlocked("coach")
+
+
+## A rule from its parts (check it with is_valid_coach_rule).
+static func make_coach_rule(when_type: String, when_value: Variant, then_type: String, then_value: Variant) -> Dictionary:
+	return {"when": {"type": when_type, "value": when_value}, "then": {"type": then_type, "value": then_value}, "on": true}
+
+
+static func is_valid_coach_rule(rule: Dictionary) -> bool:
+	var when: Dictionary = rule.get("when", {}) if typeof(rule.get("when")) == TYPE_DICTIONARY else {}
+	var then: Dictionary = rule.get("then", {}) if typeof(rule.get("then")) == TYPE_DICTIONARY else {}
+	var condition: Dictionary = (Content.COACH["conditions"] as Dictionary).get(str(when.get("type", "")), {})
+	var action: Dictionary = (Content.COACH["actions"] as Dictionary).get(str(then.get("type", "")), {})
+	if condition.is_empty() or action.is_empty():
+		return false
+	if condition.has("options"):  # (numbers compared as numbers: JSON brings ints back as floats)
+		var value: Variant = when.get("value")
+		if not typeof(value) in [TYPE_INT, TYPE_FLOAT] \
+				or not (condition["options"] as Array).any(func(option: Variant) -> bool: return is_equal_approx(float(option), float(value))):
+			return false
+	match String(action["param"]):
+		"helper":
+			return str(then.get("value", "")) == "cheapest" or not Content.get_building(str(then.get("value", ""))).is_empty()
+		"puzzle":
+			return (Content.COMPETITIONS["events"] as Dictionary).has(str(then.get("value", "")))
+	return true
+
+
+## Adds a rule (Coach bought, room left, valid), switched **off**: the player turns it on once it says what they want
+## (a half-made "compete" rule must never end the run). Returns its index, or -1.
+func add_coach_rule(rule: Dictionary) -> int:
+	if not is_coach_unlocked() or coach_rules.size() >= int(Content.COACH["max_rules"]) or not is_valid_coach_rule(rule):
+		return -1
+	var added := rule.duplicate(true)
+	added["on"] = false
+	coach_rules.append(added)
+	return coach_rules.size() - 1
+
+
+## Replaces rule `index` (a menu changed); false if invalid.
+func set_coach_rule(index: int, rule: Dictionary) -> bool:
+	if index < 0 or index >= coach_rules.size() or not is_valid_coach_rule(rule):
+		return false
+	coach_rules[index] = rule.duplicate(true)
+	return true
+
+
+func remove_coach_rule(index: int) -> void:
+	if index >= 0 and index < coach_rules.size():
+		coach_rules.remove_at(index)
+
+
+## Moves rule `index` one place up (-1) or down (1): rules run in order.
+func move_coach_rule(index: int, dir: int) -> void:
+	var other := index + dir
+	if index < 0 or index >= coach_rules.size() or other < 0 or other >= coach_rules.size():
+		return
+	var rule := coach_rules[index]
+	coach_rules[index] = coach_rules[other]
+	coach_rules[other] = rule
+
+
+## The helper a rule means ("cheapest" = the cheapest one you can see), "" if none.
+func _coach_helper(value: String) -> String:
+	if value == "cheapest":
+		return _cheapest_helper()
+	return value if is_building_unlocked(value) else ""
+
+
+## Is a rule's condition true now? (Its own action's subject counts: "a helper costs under 10 %" looks at the helper
+## the action would buy, or the cheapest one if the action isn't a helper buy.)
+func is_coach_condition_met(rule: Dictionary) -> bool:
+	var when: Dictionary = rule["when"]
+	var then: Dictionary = rule["then"]
+	match String(when["type"]):
+		"always":
+			return true
+		"helper_cheap":
+			var id := _coach_helper(String(then.get("value", "cheapest")) if then["type"] == "buy_helper" else "cheapest")
+			return id != "" and get_building_cost(id) <= solves * float(when["value"]) / 100.0
+		"trophies_at":
+			return get_pending_trophies() >= int(when["value"])
+		"lab_free":
+			return research.is_empty()
+		"no_competition":
+			return competition.is_empty()
+		"solves_at":
+			return solves >= float(when["value"])
+	return false
+
+
+## What a rule's action would do now: {ready: bool (it can act), text}. "Would buy Cubing Friend for 41 Solves".
+func preview_coach_action(rule: Dictionary) -> Dictionary:
+	var then: Dictionary = rule["then"]
+	match String(then["type"]):
+		"buy_helper":
+			var id := _coach_helper(String(then["value"]))
+			if id == "":
+				return {"ready": false, "text": "no such helper to buy yet"}
+			var cost := get_building_cost(id)
+			return {"ready": solves >= cost, "text": "buy %s for %s Solves" % [a_name(String(Content.get_building(id)["name"])), Num.format(cost)]}
+		"buy_upgrades":
+			var cheapest := INF
+			for def: Dictionary in Content.get_upgrades():
+				if String(def.get("choice_group", "")) == "" and is_upgrade_available(def["id"]):
+					cheapest = minf(cheapest, float(def["cost"]))
+			if is_inf(cheapest):
+				return {"ready": false, "text": "no upgrade to buy"}
+			return {"ready": solves >= cheapest, "text": "buy upgrades from %s Solves" % Num.format(cheapest)}
+		"unlock_puzzle":
+			var next := get_next_locked_puzzle()
+			if next == "":
+				return {"ready": false, "text": "no puzzle to unlock"}
+			return {"ready": can_unlock_puzzle(next), "text": "unlock the %s for %s Solves" % [Content.get_puzzle(next)["name"],
+					Num.format(get_puzzle_unlock_cost(next))]}
+		"start_research":
+			var project := _coach_project()
+			if project == "":
+				return {"ready": false, "text": "no Lab project to start"}
+			return {"ready": can_start_research(project), "text": "start %s" % Content.get_lab_project(project)["name"]}
+		"enter_competition":
+			var tier := _coach_tier()
+			var puzzle := String(then["value"])
+			if tier == "" or not is_puzzle_unlocked(puzzle):
+				return {"ready": false, "text": "no competition you can enter with the %s" % Content.get_puzzle(puzzle).get("name", puzzle)}
+			return {"ready": can_enter_competition(tier, puzzle), "text": "enter the %s with the %s" % [
+					Content.get_competition_tier(tier)["name"], Content.get_puzzle(puzzle)["name"]]}
+		"compete":
+			var gain := get_pending_trophies()
+			return {"ready": can_compete() and not auto_compete_held, "text": "compete for %s %s" % [Num.format(float(gain)),
+					"trophy" if gain == 1 else "trophies"]}
+	return {"ready": false, "text": ""}
+
+
+## What a rule would do now: "Now: would buy a Cubing Club for 184 Solves", "Now: waiting: …", "Now: off".
+func describe_coach_rule(rule: Dictionary) -> String:
+	var preview := preview_coach_action(rule)
+	var met := is_coach_condition_met(rule)
+	var now := "off" if not rule.get("on", true) else ("would %s" % preview["text"] if met and preview["ready"]
+			else "waiting: %s" % ("the condition isn't true yet" if not met else preview["text"]))
+	return "Now: " + now
+
+
+## "a Cubing Club", "an AI Solver".
+static func a_name(name: String) -> String:
+	return ("an " if name.left(1).to_lower() in ["a", "e", "i", "o", "u"] else "a ") + name
+
+
+## The cheapest Lab project that can be seen (not running, not done), "" if none.
+func _coach_project() -> String:
+	var best := ""
+	var best_cost := INF
+	for def: Dictionary in Content.get_lab_projects():
+		if is_research_visible(def["id"]) and float(def["cost"]) < best_cost:
+			best = def["id"]
+			best_cost = float(def["cost"])
+	return best
+
+
+## The highest competition tier open now, "" if none.
+func _coach_tier() -> String:
+	var best := ""
+	for def: Dictionary in Content.COMPETITIONS["tiers"]:
+		if is_competition_tier_open(String(def["id"])):
+			best = String(def["id"])
+	return best
+
+
+## Runs every rule that's on, in order: when its condition holds, its action (if it can). Returns things bought.
+func run_coach_rules() -> int:
+	coach_competed = false
+	if not is_coach_unlocked():
+		return 0
+	var done := 0
+	for rule: Dictionary in coach_rules.duplicate():
+		if not rule.get("on", true) or not is_coach_condition_met(rule) or not preview_coach_action(rule)["ready"]:
+			continue
+		var then: Dictionary = rule["then"]
+		match String(then["type"]):
+			"buy_helper":
+				if buy_building(_coach_helper(String(then["value"]))):
+					done += 1
+			"buy_upgrades":
+				var wanted: Array[Dictionary] = []
+				for def: Dictionary in Content.get_upgrades():
+					if String(def.get("choice_group", "")) == "" and is_upgrade_available(def["id"]):
+						wanted.append(def)
+				wanted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["cost"]) < float(b["cost"]))
+				for def in wanted:
+					if buy_upgrade(def["id"]):
+						done += 1
+			"unlock_puzzle":
+				if unlock_puzzle(get_next_locked_puzzle()):
+					done += 1
+			"start_research":
+				if start_research(_coach_project()):
+					done += 1
+			"enter_competition":
+				if enter_competition(_coach_tier(), String(then["value"])):
+					done += 1
+			"compete":
+				if compete() > 0:
+					coach_competed = true
+					return done + 1
+	return done
+
+
+func _load_coach(saved: Variant) -> void:
+	coach_rules.clear()
+	if typeof(saved) != TYPE_ARRAY:
+		return
+	for rule: Variant in saved:
+		if typeof(rule) == TYPE_DICTIONARY and is_valid_coach_rule(rule) and coach_rules.size() < int(Content.COACH["max_rules"]):
+			var clean := make_coach_rule(String(rule["when"]["type"]), rule["when"].get("value"), String(rule["then"]["type"]),
+					rule["then"].get("value"))
+			clean["on"] = bool(rule.get("on", true)) if typeof(rule.get("on", true)) == TYPE_BOOL else true
+			if typeof(clean["when"]["value"]) == TYPE_FLOAT and (Content.COACH["conditions"][clean["when"]["type"]] as Dictionary).get("param", "") == "trophies":
+				clean["when"]["value"] = int(clean["when"]["value"])  # JSON numbers come back as floats
+			if is_valid_coach_rule(clean):
+				coach_rules.append(clean)
+
+
 ## The trophy gain auto-Compete waits for.
 func get_auto_compete_at() -> int:
 	return maxi(1, int(automation.get("compete_at", Content.AUTOMATION["compete_at_default"])))
@@ -966,6 +1197,11 @@ func run_automation() -> int:
 				break
 			if buy_upgrade(def["id"]):
 				bought += 1
+	bought += run_coach_rules()  # Coach rules (8.5) before Team Manager: a rule ready this tick acts first
+	if coach_competed:  # a rule competed: a new run began, the rest waits for the next tick
+		coach_competed = false
+		automation_running = false
+		return bought
 	if is_auto_on("helpers"):
 		var reserve := get_auto_reserve()
 		for i in int(Content.AUTOMATION["helper_buys_per_tick"]):
@@ -3190,6 +3426,7 @@ func reset_state() -> void:
 	_load_competitions({})
 	_load_challenges({})
 	automation = {"compete_at": int(Content.AUTOMATION["compete_at_default"])}
+	coach_rules.clear()
 	_automation_timer = 0.0
 	championships = 0
 	method = Content.METHODS[0]["id"]
@@ -3242,6 +3479,7 @@ func get_save_data() -> Dictionary:
 		"championship": {"trophies": trophies, "count": championships, "run_solves": run_solves,
 				"reached": puzzles_reached.keys(), "perks": perks.keys()},
 		"automation": automation.duplicate(),
+		"coach": coach_rules.duplicate(true),
 		"career": career_seen.keys(),
 		"achievements": achievements.keys(),
 		"stats": stats.duplicate(true),
@@ -3377,6 +3615,7 @@ func apply_save_data(data: Dictionary, now: float) -> void:
 	_load_kit(data.get("kit", {}))  # after the collection (and its backfill): only owned items fit
 	_load_challenges(data.get("challenges", {}))
 	_load_competitions(data.get("competitions", {}))  # a running one ends at the first update after loading (signalled)
+	_load_coach(data.get("coach", []))
 	var saved_auto: Variant = data.get("automation", {})
 	if typeof(saved_auto) == TYPE_DICTIONARY:
 		for kind: String in Content.AUTOMATION["kinds"]:
@@ -3709,6 +3948,11 @@ func _migrate(data: Dictionary) -> Dictionary:
 			(saved_challenges as Dictionary).erase("venue")
 			(saved_challenges as Dictionary).erase("next_venue")
 		data["version"] = 22
+	if int(data["version"]) < 23:
+		# v23 adds Coach rules (8.5): none yet.
+		if not data.has("coach"):
+			data["coach"] = []
+		data["version"] = 23
 	return data
 
 

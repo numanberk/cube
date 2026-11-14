@@ -7097,6 +7097,181 @@ func test_challenge_screen() -> void:
 	game.reset_state()
 
 
+# --- Coach rules (task 8.5) ---------------------------------------------------------------
+
+## A game with the Coach perk, Solves to spend and a fresh rule list.
+func coach_game() -> GameState:
+	var g := perk_game(200)
+	for id: String in ["automation", "auto_helpers", "auto_upgrades", "auto_compete", "coach"]:
+		check(g.buy_perk(id), "test setup: %s" % id)
+	return g
+
+
+func test_coach_rules() -> void:
+	var plain := perk_game(0)
+	check(plain.add_coach_rule(GameState.make_coach_rule("always", null, "buy_helper", "cheapest")) == -1 and not plain.is_coach_unlocked(),
+			"no rules without the Coach perk")
+	plain.free()
+	var g := coach_game()
+	check(not GameState.is_valid_coach_rule(GameState.make_coach_rule("banana", null, "compete", null))
+			and not GameState.is_valid_coach_rule(GameState.make_coach_rule("helper_cheap", 7, "compete", null))
+			and not GameState.is_valid_coach_rule(GameState.make_coach_rule("always", null, "buy_helper", "dragon")),
+			"unknown conditions, options or helpers are refused")
+	for i in int(Content.COACH["max_rules"]):
+		check(g.add_coach_rule(GameState.make_coach_rule("always", null, "buy_helper", "friend")) == i, "test setup: rule %d" % i)
+	check(g.add_coach_rule(GameState.make_coach_rule("always", null, "buy_helper", "friend")) == -1, "at most %d rules" % int(Content.COACH["max_rules"]))
+	g.coach_rules.clear()
+	# Each condition.
+	g.solves = 100.0
+	g.buy_building("friend")  # (the first Friend is free)
+	var cheap := GameState.make_coach_rule("helper_cheap", 50, "buy_helper", "friend")
+	var friend_cost := g.get_building_cost("friend")
+	g.solves = friend_cost * 1.5
+	check(not g.is_coach_condition_met(cheap), "helper_cheap: a Friend at 67 %% of Solves isn't under 50 %%")
+	g.solves = friend_cost * 3.0
+	check(g.is_coach_condition_met(cheap), "...at 33 %% it is")
+	var trophies_rule := GameState.make_coach_rule("trophies_at", 5, "compete", null)
+	g.cheat_add_solves(GameState.solves_for_trophies(4) - g.get_run_solves())
+	check(not g.is_coach_condition_met(trophies_rule), "trophies_at 5: not with 4 to win")
+	g.cheat_add_solves(GameState.solves_for_trophies(6) - g.get_run_solves())
+	check(g.is_coach_condition_met(trophies_rule), "...with 6 it is")
+	var lab := GameState.make_coach_rule("lab_free", null, "start_research", null)
+	check(g.is_coach_condition_met(lab), "lab_free: nothing researching")
+	g.research = {"id": "finger_tricks", "left": 50.0}
+	check(not g.is_coach_condition_met(lab), "...not while something is")
+	g.research = {}
+	var no_comp := GameState.make_coach_rule("no_competition", null, "enter_competition", "2x2")
+	check(g.is_coach_condition_met(no_comp), "no_competition: none running")
+	var solves_rule := GameState.make_coach_rule("solves_at", 1e12, "unlock_puzzle", null)
+	g.solves = 1e11
+	check(not g.is_coach_condition_met(solves_rule), "solves_at 1T: not at 100B")
+	g.solves = 2e12
+	check(g.is_coach_condition_met(solves_rule) and g.is_coach_condition_met(GameState.make_coach_rule("always", null, "compete", null)),
+			"...at 2T it is; always is always")
+	# Each action, through run_coach_rules.
+	g.solves = 1e6
+	g.add_coach_rule(GameState.make_coach_rule("always", null, "buy_helper", "friend"))
+	check(not g.coach_rules[0]["on"] and g.run_coach_rules() == 0, "a new rule is off: it does nothing until switched on")
+	g.coach_rules[0]["on"] = true
+	var friends := int(g.buildings["friend"])
+	check(g.run_coach_rules() == 1 and int(g.buildings["friend"]) == friends + 1, "buy_helper: one Friend a tick")
+	g.coach_rules.clear()
+	g.add_coach_rule(GameState.make_coach_rule("always", null, "buy_upgrades", null))
+	g.coach_rules[0]["on"] = true
+	var owned := g.upgrades.size()
+	check(g.run_coach_rules() > 0 and g.upgrades.size() > owned, "buy_upgrades: buys what it can")
+	g.coach_rules.clear()
+	g.add_coach_rule(GameState.make_coach_rule("always", null, "unlock_puzzle", null))
+	g.coach_rules[0]["on"] = true
+	g.solves = 1e6
+	check(g.run_coach_rules() == 1 and g.is_puzzle_unlocked("3x3"), "unlock_puzzle: the 3×3")
+	g.coach_rules.clear()
+	g.add_coach_rule(GameState.make_coach_rule("lab_free", null, "start_research", null))
+	g.coach_rules[0]["on"] = true
+	g.solves = 1e6
+	check(g.run_coach_rules() == 1 and not g.research.is_empty(), "start_research: the cheapest project starts")
+	check(g.run_coach_rules() == 0, "...and not again while it runs (its condition)")
+	g.coach_rules.clear()
+	g.perks["comp_circuit"] = true
+	g.invalidate_upgrade_cache()
+	g.competition_now = 1000.0
+	g.add_coach_rule(GameState.make_coach_rule("no_competition", null, "enter_competition", "2x2"))
+	g.coach_rules[0]["on"] = true
+	check(g.run_coach_rules() == 1 and g.competition.get("tier", "") == "local", "enter_competition: the best open tier with the 2×2")
+	check(g.run_coach_rules() == 0, "...once")
+	g.coach_rules.clear()
+	g.add_coach_rule(GameState.make_coach_rule("trophies_at", 5, "compete", null))
+	g.add_coach_rule(GameState.make_coach_rule("always", null, "buy_helper", "friend"))
+	for rule: Dictionary in g.coach_rules:
+		rule["on"] = true
+	var champs := g.championships
+	g.auto_compete_held = true
+	check(g.run_coach_rules() == 1 and g.championships == champs, "compete waits while a panel holds it (like auto-Compete)")
+	g.auto_compete_held = false
+	g.cheat_add_solves(GameState.solves_for_trophies(6))
+	check(g.run_automation() == 1 and g.championships == champs + 1, "compete: a championship, and the tick stops there")
+	# Off, order, edit, describe.
+	g.coach_rules[0]["on"] = false
+	check(g.describe_coach_rule(g.coach_rules[0]) == "Now: off", "an off rule says so")
+	g.solves = 1e6
+	check(g.describe_coach_rule(g.coach_rules[1]).begins_with("Now: would buy a Cubing Friend for "), "a rule says exactly what it would do: %s" % g.describe_coach_rule(g.coach_rules[1]))
+	check(GameState.a_name("AI Solver") == "an AI Solver" and GameState.a_name("Cubing Club") == "a Cubing Club", "a / an")
+	check(not GameState.is_valid_coach_rule({"when": {"type": 5}, "then": {"type": "buy_helper", "value": null}}), "odd types are refused quietly")
+	g.move_coach_rule(1, -1)
+	check(g.coach_rules[0]["then"]["type"] == "buy_helper", "rules can be reordered")
+	check(g.set_coach_rule(0, GameState.make_coach_rule("solves_at", 1e15, "buy_helper", "club")) and g.coach_rules[0]["then"]["value"] == "club"
+			and not g.set_coach_rule(0, GameState.make_coach_rule("solves_at", 3.0, "buy_helper", "club")), "a rule can be edited, only to valid values")
+	check(g.describe_coach_rule(g.coach_rules[0]) == "Now: waiting: the condition isn't true yet", "...a false condition: waiting")
+	g.remove_coach_rule(0)
+	check(g.coach_rules.size() == 1, "...and removed")
+	# Save.
+	var data := g.get_save_data()
+	var loaded := new_game()
+	loaded.apply_save_data(JSON.parse_string(JSON.stringify(data)), float(data["saved_at"]))
+	check(str(loaded.coach_rules) == str(g.coach_rules), "rules survive a round trip (%s)" % [loaded.coach_rules])
+	data["coach"] = [{"when": {"type": "trophies_at", "value": 5.0}, "then": {"type": "compete", "value": null}, "on": true}, "junk",
+			{"when": {"type": "nope"}, "then": {"type": "compete"}}]
+	var damaged := new_game()
+	damaged.apply_save_data(data, float(data["saved_at"]))
+	check(damaged.coach_rules.size() == 1 and typeof(damaged.coach_rules[0]["when"]["value"]) == TYPE_INT, "bad rules are dropped, JSON numbers fixed")
+	var v22: Dictionary = JSON.parse_string(JSON.stringify(g.get_save_data()))
+	v22["version"] = 22
+	v22.erase("coach")
+	var old := new_game()
+	old.apply_save_data(v22, float(v22["saved_at"]))
+	check(old.coach_rules.is_empty() and int(old.get_save_data()["version"]) == GameState.SAVE_VERSION, "v22 → v23: no rules")
+	for game: GameState in [g, loaded, damaged, old]:
+		game.free()
+
+
+## 8.5: the Auto tab's Coach rules section: hidden without the perk, add / edit through the menus / off / remove.
+func test_coach_screen() -> void:
+	var game: GameState = root.get_node("Game")
+	game.persistence_enabled = false
+	game.reset_state()
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	var panel = main.automation_panel  # untyped: AutomationPanel uses Game by name
+	game.cheat_add_solves(GameState.solves_for_trophies(1))
+	game.compete()
+	game.trophies = 200
+	for id: String in ["automation", "auto_helpers", "auto_upgrades", "auto_compete"]:
+		game.buy_perk(id)
+	panel.refresh()
+	check(not panel._coach_box.visible, "no Coach rules section without the perk")
+	game.buy_perk("coach")
+	panel.refresh()
+	check(panel._coach_box.visible and panel._coach_cards.is_empty(), "with it: the section, no rules yet")
+	panel._coach_add.pressed.emit()
+	check(game.coach_rules.size() == 1 and panel._coach_cards.size() == 1, "+ Add a rule adds one (if a helper is cheap, buy the cheapest)")
+	var view: Dictionary = panel._coach_cards[0]
+	var then: OptionButton = view["then"]
+	for i in then.item_count:
+		if then.get_item_metadata(i) == "compete":
+			then.select(i)
+			then.item_selected.emit(i)
+	check(game.coach_rules[0]["then"]["type"] == "compete" and not view["then_value"].visible and not game.coach_rules[0]["on"],
+			"picking an action in the menu changes the rule, and it stays off (a half-made Compete rule never ends the run)")
+	view["on"].toggled.emit(true)
+	var when: OptionButton = view["when"]
+	for i in when.item_count:
+		if when.get_item_metadata(i) == "trophies_at":
+			when.select(i)
+			when.item_selected.emit(i)
+	check(game.coach_rules[0]["when"]["type"] == "trophies_at" and int(game.coach_rules[0]["when"]["value"]) == 1 and view["when_value"].visible,
+			"a new condition takes its first option, and shows its menu")
+	check(view["now"].text.begins_with("Now: "), "the card says what it would do: %s" % view["now"].text)
+	check(not game.coach_rules[0]["on"], "editing an On rule switches it off")
+	view["on"].toggled.emit(true)
+	check(game.coach_rules[0]["on"] and view["on"].text == "On", "On")
+	view["on"].toggled.emit(false)
+	check(not game.coach_rules[0]["on"] and view["on"].text == "Off", "Off")
+	view["remove"].pressed.emit()
+	check(game.coach_rules.is_empty(), "× removes it")
+	main.free()
+	game.reset_state()
+
+
 ## A game that has won `trophies` trophies in one championship (so perks can be bought).
 func perk_game(trophy_count: int) -> GameState:
 	var g := new_game()
@@ -7277,6 +7452,8 @@ func test_each_perk() -> void:
 		check(g.buy_perk(perk_id) and g.is_auto_unlocked(kind), "%s opens the %s auto-buyer" % [perk_id, kind])
 		check(g.is_auto_on(kind) == (kind != "compete"), "...switched %s when bought" % ("off" if kind == "compete" else "on"))
 		tested[perk_id] = true
+	check(not g.is_coach_unlocked() and g.buy_perk("coach") and g.is_coach_unlocked(), "Coach opens Coach rules (8.5)")
+	tested["coach"] = true
 	g.free()
 
 	for def: Dictionary in Content.PERKS:
