@@ -1703,6 +1703,32 @@ func test_audio_buses_and_rate_limits() -> void:
 	check(not AudioServer.is_bus_mute(AudioServer.get_bus_index(AudioManager.SFX_BUS)), "volume back up unmutes it")
 
 
+func test_quit_cleanly() -> void:
+	# Task 10.4: closing the window goes through Audio: every sound stops first, and the quit comes a moment later
+	# (real time), so nothing is reported as leaked at exit. Game saves on the same close request.
+	check(not auto_accept_quit, "a close request doesn't quit at once (Audio quits once the sounds are stopped)")
+	var audio := AudioManager.new()  # not in the tree: its quit never fires here
+	var before := Time.get_ticks_msec()
+	audio.quit_cleanly()
+	check(audio._shut_down and audio._quit_at_msec >= before + AudioManager.QUIT_DELAY_MSEC
+			and audio.process_mode == Node.PROCESS_MODE_ALWAYS,
+			"quitting: every sound stopped, the quit due in %d ms" % AudioManager.QUIT_DELAY_MSEC)
+	check(not audio.play_click(), "...and no new sound starts meanwhile")
+	audio.free()
+	var g := new_game()
+	g.persistence_enabled = true
+	g.save_path = "user://test_saves/close_request.json"
+	DirAccess.make_dir_recursive_absolute("user://test_saves")
+	DirAccess.remove_absolute(g.save_path)
+	g.cheat_add_solves(42.0)
+	g.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	check(FileAccess.file_exists(g.save_path) and is_equal_approx(float(JSON.parse_string(
+			FileAccess.get_file_as_string(g.save_path))["total_solves"]), 42.0), "closing the window saves the game")
+	for path: String in [g.save_path, g.get_backup_path()]:
+		DirAccess.remove_absolute(path)
+	g.free()
+
+
 func test_game_events_play_sounds() -> void:
 	var audio: AudioManager = root.get_node("Audio")
 	var game: GameState = root.get_node("Game")

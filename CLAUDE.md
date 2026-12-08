@@ -46,7 +46,9 @@ scripts/autoload/game.gd   class GameState: ALL rules, numbers, save/load, offli
 scripts/autoload/audio.gd  class AudioManager ("Audio"): play_click/solve/buy/unlock (rate-limited), bus volumes;
                            every BaseButton gets a hover tick + press tap (V.9, via node_added): a button that plays
                            its own sound sets meta `no_press_sound` (Audio.NO_PRESS_SOUND);
-                           music (Content.TRACKS; 2 players crossfading 2 s; follow/shuffle/loop; ducks when unfocused)
+                           music (Content.TRACKS; 2 players crossfading 2 s; follow/shuffle/loop; ducks when unfocused);
+                           auto_accept_quit is off: the window's × goes through Audio.quit_cleanly() (sounds stopped, quit
+                           400 ms later, 10.4). A future Quit button must call that too, not get_tree().quit()
 scripts/autoload/settings.gd  class GameSettings ("Settings"): every setting in user://settings.cfg (SPEC), get/set_value,
                            `changed` signal; applies audio + notation itself, main.gd applies graphics + reduce motion
 scenes/welcome_panel.tscn  class WelcomePanel: "Welcome back" (time away, +Solves, Collect) and damaged-save notices
@@ -133,6 +135,8 @@ tools/make_wordmark.py     Writes assets/images/brand/wordmark.svg (the name as 
                            fontTools, dev only); tools/make_splash.gd renders brand/splash.png (the boot splash) from them
 tools/export.sh            Exports builds/windows/CubeIdle.exe (DEBUG=1: debug build); fetches only the Windows template
                            (tools/fetch_template.py: one file out of the 1.3 GB templates archive, by HTTP ranges)
+tools/launch_check.sh      10.4's machine checks: the exported build on a clean machine, offline progress across a restart,
+                           and a soak (tools/soak.gd: SOAK_MINUTES of game time played by a bot, no errors, no leaks)
 tools/make_icon.gd         Writes assets/images/brand/icon.ico (16-256 px) from icon.svg; re-run after the icon changes
 tools/make_music.py        Synthesises the placeholder lo-fi loops in assets/audio/music/ (CC0, until decision D8)
 tools/simulate.sh          Balance bot (tools/simulator.gd) -> docs/BALANCE.md; run after any balance change

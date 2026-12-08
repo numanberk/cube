@@ -2,6 +2,29 @@
 
 Newest first. Every session adds an entry: what changed, what's unfinished, notes for the next session.
 
+## 2026-12-08 — Task 10.4 (the machine part): launch checks, and a clean quit
+- **`tools/launch_check.sh`** runs what a machine can check, each in a throwaway user data dir:
+  1. **Fresh install:** the exported build (`builds/windows/CubeIdle.exe`, its .pck run by Linux Godot) starts on a
+     clean machine, plays 15 s, is closed like a player clicking × (`tools/close_after.gd` sends the close request),
+     with no errors or leaks, and leaves the save made at the close (not the 10 s autosave).
+  2. **Offline across a restart:** that save is moved an hour back with 10 Cubing Friends; the next start pays.
+  3. **Soak:** `tools/soak.gd` plays the real main screen for `SOAK_MINUTES` (default 60) of fixed-fps game time: ~10
+     taps/s, buys every second, opens and closes screens, a windfall every 30 s (so the hour reaches 10 championships
+     and 1e39 Solves), competes; no errors, and nodes/objects don't pile up (400 nodes / 4,000 objects of slack after
+     minute 2). About 14 min here.
+  RESULT_LINE
+- **Found and fixed: the game leaked its music at every normal close.** Godot quit at the window's × while the music
+  playback was still alive ("ObjectDB instances leaked at exit", "resource still in use"). Now `auto_accept_quit` is off
+  and `Audio.quit_cleanly()` (on `NOTIFICATION_WM_CLOSE_REQUEST`) stops every sound and quits 400 ms later on the real
+  clock (process mode Always, so a paused tree can't keep the window open). Game still saves on the same close request.
+  **A future Quit button must call `Audio.quit_cleanly()`**, not `get_tree().quit()` (CLAUDE.md says so).
+- Tests: `test_quit_cleanly` (the quit is set up and due, no new sounds, and closing the window saves the game).
+- **Left for the owner, on Windows** (10.4 stays open): the first real install and run, a real reboot, fps on a low-end
+  PC with Graphics Low. Unconfirmed: while Settings' "Reset save?" dialog is open, × may do nothing until it's closed.
+- **Review fixes (diff-reviewer):** the quit's wait is real time only and set before anything can fail; the soak ends
+  through the game's own quit; the close-time save is checked (not the autosave); a short soak still checks leaks;
+  timeouts around every run; the timing test can't fail by chance.
+
 ## 2026-12-08 — Task 10.1 (technical part): the Windows export
 - **`export_presets.cfg`** ("Windows Desktop"): 64-bit (`x86_64`), the .pck embedded in one `.exe`, our icon
   (`assets/images/brand/icon.ico`, written by the new `tools/make_icon.gd` from icon.svg at 16-256 px), product name

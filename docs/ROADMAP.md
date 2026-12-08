@@ -682,6 +682,9 @@ Small tasks; any order, but 7.6 needs a save change. D18 answered (owner, 2026-1
       cloud saves. GodotSteam is an addon, so log it in the CHANGELOG.
 - [ ] **10.4 Launch checklist:** fresh-install test, offline progress across a reboot, a 1-hour soak test with no errors,
       fps check on a low-end PC with Graphics Low.
+      *(2026-12-08: the machine part passes: `bash tools/launch_check.sh` (the exported build on a clean machine, an
+      hour offline across a restart, a 60-minute soak with no errors and no leaks). **Left for the owner, on Windows:**
+      the first real install and run, a real reboot, fps on a low-end PC with Graphics Low.)*
 
 ## Phase 11 — After launch
 - [ ] Bug fixes from player reports

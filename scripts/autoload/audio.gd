@@ -57,8 +57,10 @@ var _follow_track_id := ""
 var _loops := 0                  ## loops of the current track
 var _on_detour := false          ## follow mode is playing another track for variety
 var _last_position := 0.0
+const QUIT_DELAY_MSEC := 400  ## real time between stopping every sound and quitting (10.4: the audio thread lets go)
 var override_track_id := ""      ## a screen's own track, playing instead of the normal choice (the Compete screen: "Finals")
 var _track_before_override := ""  ## what played when the override started, resumed after it (shuffle would keep Finals)
+var _quit_at_msec := 0  ## quit_cleanly(): when to quit (0 = not quitting)
 var music_clock := 0.0           ## seconds since launch, for MUSIC_START_DELAY (tests may set it)
 var _context_ready := false
 
@@ -84,6 +86,7 @@ func _ready() -> void:
 	set_bus_volume(SFX_BUS, DEFAULT_SFX_VOLUME)
 	set_bus_volume(MUSIC_BUS, DEFAULT_MUSIC_VOLUME)
 	get_tree().node_added.connect(_on_node_added)  # V.9: every button gets the hover and press sounds
+	get_tree().auto_accept_quit = false  # 10.4: closing the window quits through _notification, sounds stopped first
 
 
 ## Buttons (V.9): a soft tick under the pointer and a tap when pressed, for every BaseButton in the game (the ones
@@ -101,6 +104,10 @@ func _on_node_added(node: Node) -> void:
 
 
 func _process(delta: float) -> void:
+	if _quit_at_msec > 0:
+		if Time.get_ticks_msec() >= _quit_at_msec:
+			get_tree().quit()
+		return
 	advance_music(delta)
 
 
@@ -110,6 +117,19 @@ func _notification(what: int) -> void:
 			_window_focused = false
 		NOTIFICATION_APPLICATION_FOCUS_IN:
 			_window_focused = true
+		NOTIFICATION_WM_CLOSE_REQUEST:  # the window's × (Game saves on the same notification)
+			quit_cleanly()
+
+
+## Quits the way closing the window does (10.4): every sound stops, and the game quits a moment later (real time,
+## whatever the frame rate), once the audio thread has let the stopped playbacks go (otherwise Godot reports them as
+## leaked at exit).
+func quit_cleanly() -> void:
+	if _quit_at_msec > 0:
+		return
+	_quit_at_msec = Time.get_ticks_msec() + QUIT_DELAY_MSEC  # first: whatever happens next, the quit comes
+	process_mode = Node.PROCESS_MODE_ALWAYS  # ...even if the tree were paused (nothing pauses it today)
+	shut_down()
 
 
 # --- Music ---------------------------------------------------------------------------
