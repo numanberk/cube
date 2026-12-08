@@ -4,6 +4,11 @@ Every asset in the game, with its source and license. Only CC0, CC-BY and OFL as
 (PLAN §4.3/§4.5), so the game can be sold. Add a line here in the same commit as the asset.
 The in-game Credits screen (task 9.3) must match this file.
 
+## Engine
+Made with the Godot Engine (https://godotengine.org), © 2014-present Godot Engine contributors, © 2007-2014 Juan
+Linietsky, Ariel Manzur. MIT License. Its full text and the licenses of the libraries inside the engine ship with the game
+(Credits, under Licenses).
+
 ## Fonts
 | File | Asset | Author | License | Source |
 |---|---|---|---|---|
@@ -14,6 +19,9 @@ The in-game Credits screen (task 9.3) must match this file.
 | File | Asset | Author | License |
 |---|---|---|---|
 | `assets/images/ui/sticker.svg` | Icon sticker tile (greyscale, tinted per category in game; V.2) | Made for Cube Idle | CC0 |
+| `assets/images/brand/wordmark.svg` | "Cube Idle" wordmark (V.9): outlines of Fredoka SemiBold | Cube Idle (ours; tools/make_wordmark.py) | CC0 (ours). Made from Fredoka glyph outlines: logos and artwork made with an OFL font are not bound by the OFL (OFL FAQ); Fredoka itself stays SIL OFL 1.1 |
+| `assets/images/brand/icon.svg` | window/taskbar icon: an isometric sticker cube (V.9) | Cube Idle (ours; tools/make_wordmark.py) | CC0 |
+| `assets/images/brand/splash.png` | boot splash: the icon above the wordmark (V.9) | Cube Idle (ours; tools/make_splash.gd) | CC0 (ours; the wordmark: see above) |
 
 ## Audio
 ### Sound effects
@@ -43,13 +51,10 @@ filtered noise). Released as **CC0** by the project; no third-party material.
 | `assets/audio/music/twelve_faces.wav` | Twelve Faces (Megaminx), 78 BPM, kalimba melody | Cube Idle (placeholder) | CC0 |
 | `assets/audio/music/finals.wav` | Finals (World Championship), 88 BPM, celebratory, lead + kalimba hook | Cube Idle (placeholder) | CC0 |
 
-**Owner to supply:** the final soundtrack (open decision D8). Replace a file here and its `Content.TRACKS` entry
+Dev note: **Owner to supply:** the final soundtrack (open decision D8). Replace a file here and its `Content.TRACKS` entry
 (title, artist, license, file) together; only CC0 or CC-BY.
 
-## Images
-`assets/icons/stat_solves.svg` (the Solves icon: a small isometric cube in sticker colours) was drawn for Cube Idle
-(V.1) and is released as **CC0** by the project.
-
+## Icons
 Icons from [game-icons.net](https://game-icons.net) (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/).
 The black background square was removed so the game can tint them; no other changes.
 
@@ -97,10 +102,8 @@ The black background square was removed so the game can tint them; no other chan
 | `assets/icons/stat_moves.svg` | clockwise-rotation | Delapouite | CC BY 3.0 | https://game-icons.net/1x1/delapouite/clockwise-rotation.html |
 | `assets/icons/stat_trophy.svg` | trophy | Lorc | CC BY 3.0 | https://game-icons.net/1x1/lorc/trophy.html |
 | `assets/icons/ui_settings.svg` | cog | Lorc | CC BY 3.0 | https://game-icons.net/1x1/lorc/cog.html |
+| `assets/icons/stat_solves.svg` | the Solves icon: a small isometric cube in sticker colours (V.1) | Cube Idle (ours) | CC0 | — |
 | `assets/icons/ui_close.svg` | close (×) | Cube Idle (ours, V.8) | CC0 | — |
-| `assets/images/brand/wordmark.svg` | "Cube Idle" wordmark (V.9): outlines of Fredoka SemiBold | Cube Idle (ours; tools/make_wordmark.py) | CC0 (ours). Made from Fredoka glyph outlines: logos and artwork made with an OFL font are not bound by the OFL (OFL FAQ); Fredoka itself stays SIL OFL 1.1 | — |
-| `assets/images/brand/icon.svg` | window/taskbar icon: an isometric sticker cube (V.9) | Cube Idle (ours; tools/make_wordmark.py) | CC0 | — |
-| `assets/images/brand/splash.png` | boot splash: the icon above the wordmark (V.9) | Cube Idle (ours; tools/make_splash.gd) | CC0 (ours; the wordmark: see above) | — |
 | `assets/icons/stat_streak.svg` | small-fire | Lorc | CC BY 3.0 | https://game-icons.net/1x1/lorc/small-fire.html |
 | `assets/icons/stat_flow.svg` | wave-crest | Lorc | CC BY 3.0 | https://game-icons.net/1x1/lorc/wave-crest.html |
 | `assets/icons/stat_golden.svg` | sparkles | Delapouite | CC BY 3.0 | https://game-icons.net/1x1/delapouite/sparkles.html |

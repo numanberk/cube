@@ -663,8 +663,11 @@ Small tasks; any order, but 7.6 needs a save change. D18 answered (owner, 2026-1
       *Done when:* a fresh save shows them once, and they never show again after being dismissed or done.
       *(Done 2026-12-08: 7 hints as data (Content.HINTS), a bubble pointing at each, "Got it" / "Skip all hints"; save
       v26. Shots: `docs/screenshots/9.2-hints/`.)*
-- [ ] **9.3 Credits screen:** in-game list of every asset and track with its license (required for CC-BY).
+- [x] **9.3 Credits screen:** in-game list of every asset and track with its license (required for CC-BY).
       *Done when:* it matches `assets/CREDITS.md` (a test compares them).
+      *(Done 2026-12-08: the screen reads CREDITS.md itself (CreditsData), plus the font OFL texts, Godot's MIT text and
+      the engine libraries' notices; from Settings → Credits…. **10.1 must pack `assets/CREDITS.md` and
+      `assets/fonts/*.txt`** in the export. Shots: `docs/screenshots/9.3-credits/`.)*
 - [ ] **9.4 Final music and mix [D8]:** final tracks in, loudness matched (~−16 LUFS music, SFX balanced against it).
       *Done when:* the owner signs off in `docs/FEEDBACK.md`.
 

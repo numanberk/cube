@@ -3,6 +3,9 @@ extends Control
 ## The Settings panel (task 3.4): volumes, music mode, background audio, Jukebox, graphics, reduce motion,
 ## number notation and "Reset save". Reads and writes the Settings autoload; the only game call is
 ## Game.wipe_save(), after a confirmation that names what is lost. Escape or a click outside closes it.
+## "Credits…" (9.3) sends `credits_pressed`: main.gd closes this and opens the Credits screen.
+
+signal credits_pressed
 
 const MUSIC_MODES := {"follow": "Follow progress", "shuffle": "Shuffle unlocked tracks", "loop": "Loop one track"}
 const FOCUS_AUDIO := {"duck": "Lower the music", "mute": "Mute the music", "keep": "Keep playing"}
@@ -23,6 +26,7 @@ const UNLOCK_NAMES := {
 @onready var _reset_button: Button = %ResetButton
 @onready var _reset_dialog: ConfirmationDialog = %ResetDialog
 @onready var _version: Label = %Version
+@onready var _credits_button: Button = %CreditsButton
 
 var _syncing := false  ## true while filling controls from Settings, so their signals don't write back
 
@@ -41,6 +45,7 @@ func _ready() -> void:
 	_close.pressed.connect(close)
 	_dim.gui_input.connect(_on_dim_input)
 	_reset_button.pressed.connect(_ask_reset)
+	_credits_button.pressed.connect(func() -> void: credits_pressed.emit())
 	_reset_dialog.confirmed.connect(_reset_save)
 	Settings.changed.connect(func(_key: String) -> void: if visible: sync())
 

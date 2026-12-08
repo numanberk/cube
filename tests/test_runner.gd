@@ -1256,6 +1256,73 @@ func test_content_icons_exist() -> void:
 			check(credits.contains("assets/icons/" + file_name), "%s is credited in assets/CREDITS.md" % file_name)
 
 
+func test_credits_screen() -> void:
+	# Task 9.3: the Credits screen shows assets/CREDITS.md itself (CreditsData), so they always match: every asset file
+	# in the game has a row, every row names a real file and a license, and the screen shows every row.
+	var sections := CreditsData.load_sections()
+	var rows := CreditsData.all_rows(sections)
+	check(sections.size() >= 5 and rows.size() >= 40, "CREDITS.md parses into sections and rows (%d, %d)" % [sections.size(), rows.size()])
+	var titles: Array[String] = []
+	for section: Dictionary in sections:
+		titles.append(String(section["title"]))
+	for title: String in ["Engine", "Fonts", "Icons", "Music"]:
+		check(titles.has(title), "a %s section" % title)
+	var files := {}
+	for row: Dictionary in rows:
+		var file := String(row["file"])
+		check(file != "" and FileAccess.file_exists("res://" + file), "a credited file exists (%s)" % file)
+		check(String(row["name"]) != "" and String(row["license"]) != "" or file.begins_with("assets/audio/sfx/"),
+				"%s has a name and a license" % file)
+		files[file] = true
+	var dirs: Array[String] = ["assets"]
+	while not dirs.is_empty():  # every asset under assets/, however deep
+		var dir: String = dirs.pop_back()
+		for sub in DirAccess.get_directories_at("res://" + dir):
+			dirs.append(dir.path_join(sub))
+		for file_name in DirAccess.get_files_at("res://" + dir):
+			if file_name.get_extension() in ["ttf", "otf", "svg", "png", "jpg", "webp", "wav", "ogg", "mp3"]:
+				check(files.has(dir.path_join(file_name)), "%s has a row on the Credits screen" % dir.path_join(file_name))
+	var everything := JSON.stringify(sections)
+	for jargon: String in ["(V.", "tools/", "D8", "Dev note"]:
+		check(not everything.contains(jargon), "no bookkeeping (%s) reaches the player" % jargon)
+	var text := "\n".join(PackedStringArray(["## A", "Intro **bold** with [a link](https://x.y).", "", "Dev note: hidden.",
+			"| File | Icon | Author | License | Source |", "|---|---|---|---|---|", "| `a.svg` | dot | Me | CC0 | — |"]))
+	var parsed := CreditsData.parse("# Title\nNotes for us.\n" + text)
+	check(parsed.size() == 1 and parsed[0]["text"] == ["Intro bold with a link (https://x.y)."],
+			"markdown is stripped; notes above the first section and Dev notes are left out (%s)" % [parsed])
+	check((parsed[0]["rows"] as Array).size() == 1 and parsed[0]["rows"][0] == {"file": "a.svg", "name": "dot",
+			"author": "Me", "license": "CC0", "source": ""}, "a table row (%s)" % [parsed[0]["rows"]])
+	# The screen: every row, the fonts' OFL and Godot's MIT text; the engine libraries' texts only when asked.
+	var panel: Control = load("res://scenes/credits_panel.tscn").instantiate()
+	root.add_child(panel)
+	panel.build()
+	check(panel.row_count == rows.size(), "the screen shows every row (%d of %d)" % [panel.row_count, rows.size()])
+	var shown := ""
+	for node in panel.get_node("%List").find_children("*", "Label", true, false):
+		shown += (node as Label).text + "\n"
+	check(shown.contains("SIL OPEN FONT LICENSE") and shown.contains(Engine.get_license_text().strip_edges().left(60)),
+			"the font and engine licenses are on it")
+	var ofl_files := Array(DirAccess.get_files_at("res://assets/fonts")).filter(func(f: String) -> bool: return f.ends_with("-OFL.txt"))
+	check(ofl_files.size() >= 2 and shown.count("SIL Open Font License 1.1\n") >= ofl_files.size(),
+			"every font's OFL text (%d)" % ofl_files.size())
+	check(shown.contains("Juan Linietsky") and shown.contains("©"), "the engine libraries' copyright holders are listed")
+	check(panel.engine_texts == null, "the engine libraries' full texts wait for the button")
+	panel.show_engine_licenses()
+	check(panel.engine_texts != null and panel.engine_texts.text.length() > 1000, "...then they're shown")
+	panel.free()
+	# Reached from Settings.
+	var game: GameState = root.get_node("Game")
+	game.persistence_enabled = false
+	game.reset_state()
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	main.settings_panel.open()
+	main.settings_panel.get_node("%CreditsButton").pressed.emit()
+	check(main.credits_panel.visible and main._overlay_open(), "Settings' Credits… button opens it")
+	main.credits_panel.close()
+	main.free()
+
+
 func test_shop_cards() -> void:
 	var game: GameState = root.get_node("Game")
 	game.persistence_enabled = false

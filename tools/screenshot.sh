@@ -34,6 +34,7 @@
 #   HALL=1 bash tools/screenshot.sh /tmp/shots endgame     # the Hall of Fame screen (8.6) -> endgame_hall.png
 #   LEGACY=1 bash tools/screenshot.sh /tmp/shots endgame   # the Legacy perk tree (8.7) -> endgame_legacy.png
 #   HINT=upgrades bash tools/screenshot.sh /tmp/shots mid   # a first-time hint bubble (9.2): a Content.HINTS id whose target is on screen -> mid_hintupgrades.png
+#   CREDITS=top bash tools/screenshot.sh /tmp/shots mid    # the Credits screen (9.3): top | icons -> mid_creditstop.png
 #   TURNS=1 bash tools/screenshot.sh /tmp/shots mid         # your own key turns on the main cube + streak (S.7) -> mid_turns.png
 #   GALLERY=all bash tools/screenshot.sh /tmp/shots       # the style gallery (V.0): kit | parts | all -> gallery_kit.png
 #   GALLERY=kit FONT=/path/Rubik.ttf bash tools/screenshot.sh /tmp/shots  # ...with a candidate display font -> gallery_kit_Rubik.png
@@ -90,6 +91,7 @@ CHALLENGE="${CHALLENGE:-}"
 HALL="${HALL:-}"
 LEGACY="${LEGACY:-}"
 HINT="${HINT:-}"
+CREDITS="${CREDITS:-}"
 GALLERY="${GALLERY:-}"
 FONT="${FONT:-}"
 
@@ -148,10 +150,10 @@ if [[ -n "$GALLERY" ]]; then
   exit "$failed"
 fi
 for preset in "${PRESETS[@]}"; do
-  out="$OUT_DIR/$preset${PUZZLE:+_$PUZZLE}${POSE:+_$POSE}${GRAPHICS:+_$GRAPHICS}${TAB:+_tab$TAB}${JUICE:+_juice}${BUY:+_buy$BUY}${SETTINGS:+_settings}${SOLVE:+_solve$SOLVE}${SHOWCASE:+_showcase$SHOWCASE}${METHOD:+_$METHOD}${KEYS:+_keys$KEYS}${NEWS:+_news}${GOLDEN:+_golden$GOLDEN}${FLOW:+_flow}${DRILL:+_drill$DRILL}${DAILY:+_daily$DAILY}${SCROLL:+_scroll}${LAB:+_lab}${PICK:+_pick$PICK}${COMPETE:+_compete${COMPETE#1}}${PERKS:+_perks}${AUTO:+_auto${AUTO#1}}${TURNS:+_turns}${BANNER:+_banner$BANNER}${GOALS:+_goals$GOALS}${TOAST:+_toast$TOAST}${COMPS:+_comps$COMPS}${CHALLENGE:+_challenge$CHALLENGE}${HALL:+_hall}${LEGACY:+_legacy}${HINT:+_hint$HINT}.png"
+  out="$OUT_DIR/$preset${PUZZLE:+_$PUZZLE}${POSE:+_$POSE}${GRAPHICS:+_$GRAPHICS}${TAB:+_tab$TAB}${JUICE:+_juice}${BUY:+_buy$BUY}${SETTINGS:+_settings}${SOLVE:+_solve$SOLVE}${SHOWCASE:+_showcase$SHOWCASE}${METHOD:+_$METHOD}${KEYS:+_keys$KEYS}${NEWS:+_news}${GOLDEN:+_golden$GOLDEN}${FLOW:+_flow}${DRILL:+_drill$DRILL}${DAILY:+_daily$DAILY}${SCROLL:+_scroll}${LAB:+_lab}${PICK:+_pick$PICK}${COMPETE:+_compete${COMPETE#1}}${PERKS:+_perks}${AUTO:+_auto${AUTO#1}}${TURNS:+_turns}${BANNER:+_banner$BANNER}${GOALS:+_goals$GOALS}${TOAST:+_toast$TOAST}${COMPS:+_comps$COMPS}${CHALLENGE:+_challenge$CHALLENGE}${HALL:+_hall}${LEGACY:+_legacy}${HINT:+_hint$HINT}${CREDITS:+_credits$CREDITS}.png"
   rm -f "$out"
   "${RUN[@]}" "$GODOT" --path "$ROOT" --rendering-driver opengl3 --audio-driver Dummy --resolution "$SIZE" \
-    --windowed --position 0,0 res://tools/screenshot.tscn -- --preset "$preset" --out "$out" ${PUZZLE:+--puzzle "$PUZZLE"} ${POSE:+--pose "$POSE"} ${GRAPHICS:+--graphics "$GRAPHICS"} ${TAB:+--tab "$TAB"} ${JUICE:+--juice 1} ${BUY:+--buy "$BUY"} ${SETTINGS:+--settings 1} ${SOLVE:+--solve "$SOLVE"} ${SHOWCASE:+--showcase "$SHOWCASE"} ${METHOD:+--method "$METHOD"} ${KEYS:+--keys "$KEYS"} ${NEWS:+--news 1} ${GOLDEN:+--golden "$GOLDEN"} ${FLOW:+--flow 1} ${DRILL:+--drill "$DRILL"} ${DAILY:+--daily "$DAILY"} ${SCROLL:+--scroll 1} ${LAB:+--lab 1} ${PICK:+--pick "$PICK"} ${COMPETE:+--compete "$COMPETE"} ${PERKS:+--perks 1} ${AUTO:+--auto "$AUTO"} ${TURNS:+--turns 1} ${BANNER:+--banner "$BANNER"} ${GOALS:+--goals "$GOALS"} ${TOAST:+--toast "$TOAST"} ${COMPS:+--comps "$COMPS"} ${CHALLENGE:+--challenge "$CHALLENGE"} ${HALL:+--hall 1} ${LEGACY:+--legacy 1} ${HINT:+--hint "$HINT"} \
+    --windowed --position 0,0 res://tools/screenshot.tscn -- --preset "$preset" --out "$out" ${PUZZLE:+--puzzle "$PUZZLE"} ${POSE:+--pose "$POSE"} ${GRAPHICS:+--graphics "$GRAPHICS"} ${TAB:+--tab "$TAB"} ${JUICE:+--juice 1} ${BUY:+--buy "$BUY"} ${SETTINGS:+--settings 1} ${SOLVE:+--solve "$SOLVE"} ${SHOWCASE:+--showcase "$SHOWCASE"} ${METHOD:+--method "$METHOD"} ${KEYS:+--keys "$KEYS"} ${NEWS:+--news 1} ${GOLDEN:+--golden "$GOLDEN"} ${FLOW:+--flow 1} ${DRILL:+--drill "$DRILL"} ${DAILY:+--daily "$DAILY"} ${SCROLL:+--scroll 1} ${LAB:+--lab 1} ${PICK:+--pick "$PICK"} ${COMPETE:+--compete "$COMPETE"} ${PERKS:+--perks 1} ${AUTO:+--auto "$AUTO"} ${TURNS:+--turns 1} ${BANNER:+--banner "$BANNER"} ${GOALS:+--goals "$GOALS"} ${TOAST:+--toast "$TOAST"} ${COMPS:+--comps "$COMPS"} ${CHALLENGE:+--challenge "$CHALLENGE"} ${HALL:+--hall 1} ${LEGACY:+--legacy 1} ${HINT:+--hint "$HINT"} ${CREDITS:+--credits "$CREDITS"} \
     >"$LOG" 2>&1 || true
   if [[ -f "$out" ]] && ! grep -qE "SCRIPT ERROR|Parse Error|ERROR:" "$LOG"; then
     grep "^Bench " "$LOG" || true

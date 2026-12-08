@@ -2,6 +2,25 @@
 
 Newest first. Every session adds an entry: what changed, what's unfinished, notes for the next session.
 
+## 2026-12-08 — Task 9.3: the Credits screen
+- **`CreditsData`** (`scripts/data/credits_data.gd`) reads `assets/CREDITS.md` at runtime: every `##`/`###` section,
+  its prose and its table rows (normalised to file, name, author, license, source). So the screen and the file can't
+  drift. Left out for the player: text above the first section, paragraphs starting "Dev note:", our task numbers
+  ("(V.9)"), tool names ("by tools/make_sfx.py") and open decisions.
+- **`CreditsPanel`** (`scenes/credits_panel.tscn`, `%CreditsPanel`), from a **Credits…** button in the Settings footer
+  (Settings closes, Credits opens): an intro, every section and row, then Licenses: each font's SIL OFL text (every
+  `assets/fonts/*-OFL.txt`), Godot's MIT text, one line per library inside the engine with its copyright holders and
+  license (`Engine.get_copyright_info()`), and their full license texts behind a button (built only when asked).
+- **CREDITS.md:** a new Engine section; the second "Images" heading is now "Icons"; `stat_solves.svg` and the brand
+  images got table rows (they were prose or in the icon table); the owner note is a "Dev note:".
+- **For 10.1:** an export must include `assets/CREDITS.md` and `assets/fonts/*.txt` (not resources, so not packed by
+  default); without them the screen says the credits file is missing.
+- `CREDITS=top|icons` screenshot option. `test_credits_screen`: every file under `assets/` (recursively) has a row, every
+  row a real file and a license, no bookkeeping reaches the player, the screen shows every row and every license.
+  Shots: `docs/screenshots/9.3-credits/`.
+- **Review fixes (diff-reviewer):** the engine libraries' copyright holders (required by their MIT/BSD/Zlib licenses),
+  the jargon, the font license list read from the folder, a recursive asset check, `###` sections as smaller titles.
+
 ## 2026-12-08 — Task 9.2: first-time hints (save v26)
 - **Owner, 2026-12-08:** "build everything that needs no feedback first": this session does 9.2, 9.3, 10.1 (the
   technical part, name stays "Cube Idle" until D2), 10.4 (the part a container can run) and Helper Promotion, one

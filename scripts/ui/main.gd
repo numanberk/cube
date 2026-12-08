@@ -41,6 +41,7 @@ var _lamp_center := Vector2(-1.0, -1.0)  ## last lamp_center sent to the backgro
 @onready var hint_bubble: HintBubble = %HintBubble
 @onready var settings_button: Button = %SettingsButton
 @onready var settings_panel: SettingsPanel = %SettingsPanel
+@onready var credits_panel: CreditsPanel = %CreditsPanel
 @onready var solve_button: Button = %SolveButton
 @onready var solve_station: SolveStation = %SolveStation
 ## The goal card (V.4): the main goal (moves to the next solve, or the top goal once solves are too fast to follow) with
@@ -156,6 +157,7 @@ func _ready() -> void:
 	perk_panel.perk_pressed.connect(func(id: String) -> void: Game.buy_perk(id))
 	solve_button.pressed.connect(func() -> void: solve_station.open(Game.get_focused_puzzle_id()))
 	hint_bubble.dismissed.connect(_on_hint_dismissed)
+	settings_panel.credits_pressed.connect(open_credits)
 	hint_bubble.skipped.connect(_on_hint_skipped)
 	Settings.changed.connect(_on_setting_changed)
 	buy_one.pressed.connect(set_buy_amount.bind(1))
@@ -251,6 +253,12 @@ func _tab_rect(tab: int) -> Rect2:
 	return Rect2(bar.global_position + rect.position, rect.size)
 
 
+## The Credits screen (9.3), from Settings: it takes Settings' place.
+func open_credits() -> void:
+	settings_panel.close()
+	credits_panel.open()
+
+
 func _on_hint_dismissed(id: String) -> void:
 	Game.dismiss_hint(id)
 	_refresh_hint()
@@ -329,7 +337,7 @@ func _learned_methods() -> Array:
 ## Is a panel over the main screen? One fading out (V.6) already counts as closed.
 func _overlay_open() -> bool:
 	for panel: Control in [settings_panel, welcome_panel, solve_station, compete_panel, perk_panel, goals_panel, hall_panel,
-			legacy_panel]:
+			legacy_panel, credits_panel]:
 		if _is_up(panel):
 			return true
 	return false

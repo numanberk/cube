@@ -1,7 +1,7 @@
 extends Node
 ## Takes one screenshot of the main scene in a preset game state, then quits.
 ## Run through tools/screenshot.sh, which passes:
-##   -- --preset <name> --out <file.png> [--puzzle 5x5] [--pose turn|solved] [--graphics high|low] [--tab 1] [--juice 1] [--buy 10|-1] [--settings 1] [--solve inspecting|solving|done] [--showcase <moves>] [--method beginner|cfop|...] [--keys cstimer|simple] [--news 1] [--golden glow|case|known|buff] [--flow 1] [--scroll 1] [--lab 1] [--pick <upgrade id>] [--compete 1|won] [--perks 1] [--auto 1|coach] [--turns 1] [--drill solving|done] [--daily fmc|timed] [--banner puzzle|helper|method|champion] [--goals achievements|collection|stats|kit] [--toast career|achievement|drop|set] [--comps register|running|result] [--challenge pick|running] [--hall 1] [--legacy 1] [--hint <hint id>]
+##   -- --preset <name> --out <file.png> [--puzzle 5x5] [--pose turn|solved] [--graphics high|low] [--tab 1] [--juice 1] [--buy 10|-1] [--settings 1] [--solve inspecting|solving|done] [--showcase <moves>] [--method beginner|cfop|...] [--keys cstimer|simple] [--news 1] [--golden glow|case|known|buff] [--flow 1] [--scroll 1] [--lab 1] [--pick <upgrade id>] [--compete 1|won] [--perks 1] [--auto 1|coach] [--turns 1] [--drill solving|done] [--daily fmc|timed] [--banner puzzle|helper|method|champion] [--goals achievements|collection|stats|kit] [--toast career|achievement|drop|set] [--comps register|running|result] [--challenge pick|running] [--hall 1] [--legacy 1] [--hint <hint id>] [--credits top|icons]
 ## Presets "bench" and "bench_row" are special: the row5 state (all cubes, late-game helpers) with the economy running
 ## (speed mode, solves every frame), BENCH_FRAMES frames at each graphics quality, logging the average and worst frame
 ## time. "bench" runs only the 7×7 (one 3D view); "bench_row" runs all five cubes (the big 7×7 + four small views).
@@ -293,6 +293,13 @@ func _ready() -> void:
 		main.toast.push(views.get(kind, views["career"]))
 		main.toast.advance(0.0)
 		for i in 12:  # the slide done
+			await get_tree().process_frame
+	if args.has("credits"):  # 9.3: the Credits screen, scrolled to a row (top | icons)
+		main.open_credits()
+		for i in 12:
+			await get_tree().process_frame
+		if String(args["credits"]) == "icons":
+			main.credits_panel.get_node("%Scroll").scroll_vertical = 1400
 			await get_tree().process_frame
 	if args.has("hint"):  # 9.2: a first-time hint bubble (tap | first_helper | upgrades | puzzle | solve_station | goals | compete)
 		main.hint_preview = String(args["hint"])

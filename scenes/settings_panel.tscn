@@ -288,6 +288,15 @@ size_flags_vertical = 4
 theme_type_variation = &"FaintLabel"
 text = "v0.1.0"
 
+[node name="CreditsButton" type="Button" parent="Center/Panel/Box/Footer"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+tooltip_text = "Everyone whose work is in the game, and the licenses"
+theme_type_variation = &"SubtleButton"
+text = "Credits…"
+
 [node name="ResetDialog" type="ConfirmationDialog" parent="."]
 unique_name_in_owner = true
 title = "Reset save?"

@@ -65,7 +65,10 @@ scripts/ui/hint_bubble.gd  class HintBubble (%HintBubble in main.tscn): first-ti
                            all hints"; main.gd's _refresh_hint picks the first whose anchor is on screen
 scripts/ui/toast.gd        class Toast (%Toast in main.tscn): small pops in the stage's corner for career moments (7.0b),
                            achievements (7.1b) and collection drops (7.3b): one at a time, same kinds merge, short queue
-scenes/settings_panel.tscn class SettingsPanel: sound, music mode, Jukebox, graphics, reduce motion, notation, reset save
+scenes/settings_panel.tscn class SettingsPanel: sound, music mode, Jukebox, graphics, reduce motion, notation, reset save,
+                           "Credits…" (opens scenes/credits_panel.tscn, class CreditsPanel, %CreditsPanel: 9.3)
+scripts/data/credits_data.gd  class CreditsData: parses assets/CREDITS.md at runtime for the Credits screen (sections,
+                           table rows; strips our task numbers/tool names). The file IS the screen: edit it, not code
 scenes/solve_station.tscn  class SolveStation (scripts/ui/solve_station.gd): the "Solve it yourself" overlay: keyboard
                            solving (csTimer or simple keys), drag-to-turn, key hints on the cube, scramble, inspection,
                            timer, records panel (Phase S; records
@@ -256,6 +259,7 @@ CHALLENGE=pick bash tools/screenshot.sh /tmp/shots endgame       # the Compete s
 HALL=1 bash tools/screenshot.sh /tmp/shots endgame                # the Hall of Fame screen (8.6) -> endgame_hall.png
 LEGACY=1 bash tools/screenshot.sh /tmp/shots endgame              # the Legacy perk tree (8.7) -> endgame_legacy.png
 HINT=upgrades bash tools/screenshot.sh /tmp/shots mid             # a first-time hint (9.2): a Content.HINTS id -> mid_hintupgrades.png
+CREDITS=top bash tools/screenshot.sh /tmp/shots mid               # the Credits screen (9.3): top | icons -> mid_creditstop.png
 TURNS=1 bash tools/screenshot.sh /tmp/shots mid                   # your own key turns on the main cube + streak (S.7) -> mid_turns.png
 GALLERY=all bash tools/screenshot.sh /tmp/shots                   # the style gallery (V.0): kit | parts | all -> gallery_kit.png
 GALLERY=kit FONT=/path/Rubik.ttf bash tools/screenshot.sh /tmp/shots  # ...with a candidate display font -> gallery_kit_Rubik.png
