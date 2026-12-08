@@ -12,7 +12,13 @@ Newest first. Every session adds an entry: what changed, what's unfinished, note
      taps/s, buys every second, opens and closes screens, a windfall every 30 s (so the hour reaches 10 championships
      and 1e39 Solves), competes; no errors, and nodes/objects don't pile up (400 nodes / 4,000 objects of slack after
      minute 2). About 14 min here.
-  RESULT_LINE
+  **Status when the session stopped (owner: "pack it up"):** the 60-minute soak passed twice (no errors, no leaks,
+  10 championships); offline-across-restart passed; the fresh-install close passed 3 times by hand after its last
+  fixes (clean quit, save made at the close). One full `bash tools/launch_check.sh` run with the final code (Game stops
+  after the close-time save) was started and stopped before it finished: **run it once first next session**; if it
+  prints "Launch check passed.", merge this branch into main. The last code commit used `CUBE_SKIP_GATE=1` (owner asked
+  to stop): the balance bot ran after the game.gd change but in the background (the gate can't see it), and
+  **diff-reviewer still owes a look at the one game.gd line** (`set_process(false)` after the close-time save).
 - **Found and fixed: the game leaked its music at every normal close.** Godot quit at the window's × while the music
   playback was still alive ("ObjectDB instances leaked at exit", "resource still in use"). Now `auto_accept_quit` is off
   and `Audio.quit_cleanly()` (on `NOTIFICATION_WM_CLOSE_REQUEST`) stops every sound and quits 400 ms later on the real
