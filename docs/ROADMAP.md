@@ -13,6 +13,7 @@ Claim a task here *before* writing code and push the claim to `main`; remove the
 
 | Task | Branch | Since | Own files | Shared files touched | Save |
 |---|---|---|---|---|---|
+| 9.2, 9.3, 10.1 (tech), 10.4 (automated part), Helper Promotion (owner, 2026-12-08: build everything that needs no decision, in order) | claude/trusting-thompson-aewzt6 | 2026-12-08 | scripts/ui/hints*, scenes/credits_panel.tscn, scripts/ui/credits_panel.gd, export_presets.cfg | game.gd, main.gd, main.tscn, content.gd, test_runner.gd, screenshot.sh | yes |
 
 *(2026-11-12, owner: the R.6a row (claimed 2026-11-07) and the earlier V.4 row (2026-11-11, session not reachable)
 were removed as stale: neither had pushed any work. R.6a is free again; V.4 was finished the same day.)*
