@@ -1724,6 +1724,7 @@ func test_quit_cleanly() -> void:
 	g.notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 	check(FileAccess.file_exists(g.save_path) and is_equal_approx(float(JSON.parse_string(
 			FileAccess.get_file_as_string(g.save_path))["total_solves"]), 42.0), "closing the window saves the game")
+	check(not g.is_processing(), "...and stops it there (no autosave or progress after the close-time save)")
 	for path: String in [g.save_path, g.get_backup_path()]:
 		DirAccess.remove_absolute(path)
 	g.free()

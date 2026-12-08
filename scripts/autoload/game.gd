@@ -220,6 +220,7 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and persistence_enabled:
 		save_game()
+		set_process(false)  # 10.4: the game ends here (Audio quits a moment later); no autosave after the close-time save
 
 
 # --- Moves and solves --------------------------------------------------------

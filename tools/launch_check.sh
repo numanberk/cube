@@ -36,7 +36,7 @@ if errors_in "$SANDBOX/run1.log"; then
   echo "FAILED: errors on a fresh install" >&2; failed=1
 elif ! python3 -c "import json,sys; d=json.load(open(sys.argv[1])); assert d['version'] > 0" "$SAVE" 2>/dev/null; then
   echo "FAILED: no valid save after 20 s" >&2; failed=1
-elif ! python3 -c "import json,sys; t=json.load(open(sys.argv[1]))['stats']['time_played']; sys.exit(0 if t > 13 else 1)" "$SAVE"; then
+elif ! python3 -c "import json,sys; t=json.load(open(sys.argv[1]))['stats']['time_played']; sys.exit(0 if 14 < t < 16 else 1)" "$SAVE"; then
   echo "FAILED: the save is the 10 s autosave, not the one made when the window closed (15 s)" >&2; failed=1
 else
   echo "OK: it starts clean and saves ($(python3 -c "import json,sys; print('save v%d' % json.load(open(sys.argv[1]))['version'])" "$SAVE"))"

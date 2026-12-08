@@ -6,6 +6,7 @@ extends SceneTree
 
 var _frames := 1200
 var _frame := 0
+var _closed_at_msec := 0
 
 
 func _initialize() -> void:
@@ -20,7 +21,8 @@ func _process(_delta: float) -> bool:
 	_frame += 1
 	if _frame == _frames:
 		root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
-	if _frame > _frames + 600:  # nothing quit within 10 s of the close request
-		print("CLOSE FAILED: still running 600 frames after the close request")
+		_closed_at_msec = Time.get_ticks_msec()
+	if _closed_at_msec > 0 and Time.get_ticks_msec() - _closed_at_msec > 10000:  # real time: the game's wait is too
+		print("CLOSE FAILED: still running 10 s after the close request")
 		return true
 	return false
