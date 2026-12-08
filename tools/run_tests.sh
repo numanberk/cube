@@ -30,4 +30,8 @@ fi
 if [[ $status -ne 0 ]]; then
   exit "$status"
 fi
+if [[ -n "${TEST_ONLY:-}" ]]; then
+  echo "Filtered run (TEST_ONLY=$TEST_ONLY): not a full pass."
+  exit 0
+fi
 echo "All good."

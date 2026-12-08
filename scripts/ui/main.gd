@@ -19,7 +19,6 @@ const ShopCardScene := preload("res://scenes/shop_card.tscn")
 const PuzzleChipScene := preload("res://scenes/puzzle_chip.tscn")
 const SHELF_COLUMN_MAX := 3  ## up to this many small puzzles stand in one column on the stage; more take two (V.4)
 const STAGE_ZOOM := 0.92  ## the main puzzle frames a little tighter than its bounding sphere (V.4, see PuzzleView3D.frame_zoom)
-const FIRST_HINT_MOVES := 300.0  ## the "Click the cube" hint shows on the stage until this many lifetime moves (V.4)
 const UpgradeTileScene := preload("res://scenes/upgrade_tile.tscn")
 
 @onready var solves_label: Label = %SolvesLabel
@@ -39,7 +38,7 @@ var _lamp_center := Vector2(-1.0, -1.0)  ## last lamp_center sent to the backgro
 @onready var flow_chip: StatChip = %FlowChip
 @onready var streak_chip: StatChip = %StreakChip
 @onready var golden_button: Button = %GoldenButton
-@onready var hint_label: Label = %HintLabel
+@onready var hint_bubble: HintBubble = %HintBubble
 @onready var settings_button: Button = %SettingsButton
 @onready var settings_panel: SettingsPanel = %SettingsPanel
 @onready var solve_button: Button = %SolveButton
@@ -108,6 +107,7 @@ var unseen_goals := 0              ## achievements and drops since the Goals scr
 var _goals_bubble: Label
 var _kit_sets: Dictionary = {}     ## brand -> pieces of its active set tier (7.7: a brand whose tier goes up pops)
 var _top_goal: Dictionary = {}     ## the goal card's main goal, from _refresh (its bar follows it every frame)
+var hint_preview := ""             ## screenshots (HINT=id): show this first-time hint whatever the state (9.2)
 
 
 func _ready() -> void:
@@ -155,6 +155,8 @@ func _ready() -> void:
 	_kit_sets = _active_kit_set_keys()  # sets already active at start don't pop
 	perk_panel.perk_pressed.connect(func(id: String) -> void: Game.buy_perk(id))
 	solve_button.pressed.connect(func() -> void: solve_station.open(Game.get_focused_puzzle_id()))
+	hint_bubble.dismissed.connect(_on_hint_dismissed)
+	hint_bubble.skipped.connect(_on_hint_skipped)
 	Settings.changed.connect(_on_setting_changed)
 	buy_one.pressed.connect(set_buy_amount.bind(1))
 	buy_ten.pressed.connect(set_buy_amount.bind(10))
@@ -192,6 +194,71 @@ func _ready() -> void:
 	_known_puzzles = Game.puzzles_reached.duplicate()  # kept through championships (V.7)
 	_refresh()
 	_show_offline_report()
+
+
+## First-time hints (9.2): the one Game.get_active_hint() names, on what it's about; hidden while a panel is open or
+## its anchor isn't on screen. Opening the screen a hint points at counts as doing it (Game.note_hint_event).
+func _refresh_hint() -> void:
+	if tabs.current_tab == UPGRADES_TAB:
+		Game.note_hint_event("upgrades_tab")
+	for pair: Array in [[solve_station, "solve_station"], [goals_panel, "goals"], [compete_panel, "compete"]]:
+		if (pair[0] as Control).visible:
+			Game.note_hint_event(pair[1])
+	var hints: Array[Dictionary] = []
+	if hint_preview != "":
+		hints.append(Content.get_hint(hint_preview))
+	elif not _overlay_open():
+		hints = Game.get_active_hints()
+	for def: Dictionary in hints:  # the first one whose anchor is on screen (one that isn't waits)
+		var rect := hint_anchor_rect(String(def.get("anchor", "")))
+		if rect.size != Vector2.ZERO:
+			hint_bubble.show_hint(def["id"], def["text"], rect, def["anchor"] != "stage")
+			return
+	hint_bubble.hide_hint()
+
+
+## Where a hint's anchor (Content.HINTS) is on screen now (global); an empty Rect2 if it isn't shown.
+func hint_anchor_rect(anchor: String) -> Rect2:
+	var node: Control = null
+	match anchor:
+		"stage":  # under the stage's top row, at its right: where the how-to line used to be
+			var top := stage_top.get_global_rect()
+			return Rect2(Vector2(top.end.x - 150.0, top.position.y), Vector2(150.0, top.size.y))
+		"helper":
+			if tabs.current_tab != HELPERS_TAB:
+				return _tab_rect(HELPERS_TAB)
+			node = _helper_cards.get(Content.BUILDINGS[0]["id"])
+		"upgrades_tab":
+			return _tab_rect(UPGRADES_TAB)
+		"puzzle":
+			node = _locked_chip
+		"solve_button":
+			node = solve_button
+		"goals_button":
+			node = goals_button
+		"compete_button":
+			node = compete_button
+	if node == null or not node.is_visible_in_tree():
+		return Rect2()
+	return node.get_global_rect()
+
+
+func _tab_rect(tab: int) -> Rect2:
+	var bar := tabs.get_tab_bar()
+	if tab >= bar.tab_count or bar.is_tab_hidden(tab) or not bar.is_visible_in_tree():
+		return Rect2()
+	var rect := bar.get_tab_rect(tab)
+	return Rect2(bar.global_position + rect.position, rect.size)
+
+
+func _on_hint_dismissed(id: String) -> void:
+	Game.dismiss_hint(id)
+	_refresh_hint()
+
+
+func _on_hint_skipped() -> void:
+	Game.skip_hints()
+	_refresh_hint()
 
 
 func _process(delta: float) -> void:
@@ -358,9 +425,7 @@ func _refresh() -> void:
 			Content.get_puzzle(focus)["name"], Game.get_mastery_level(focus),
 			"" if next_milestone.is_empty() else " → Lv %d: %s" % [next_milestone["level"], next_milestone["text"]],
 		] + "\n" + how_to
-	# The how-to line is a first-time hint on the stage; afterwards it lives in the goal card's tooltip (V.4).
-	hint_label.visible = Game.total_moves < FIRST_HINT_MOVES
-	hint_label.text = "Click the cube or press Space to turn it"
+	_refresh_hint()  # 9.2: first-time hints (the how-to also lives in the goal card's tooltip, V.4)
 	var best := _team_time_text()
 	team_best.visible = best != ""
 	team_best.text = best

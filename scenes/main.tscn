@@ -25,6 +25,7 @@
 [ext_resource type="PackedScene" path="res://scenes/banner.tscn" id="23_banner"]
 [ext_resource type="PackedScene" path="res://scenes/goals_panel.tscn" id="24_goals"]
 [ext_resource type="Script" path="res://scripts/ui/toast.gd" id="25_toast"]
+[ext_resource type="Script" path="res://scripts/ui/hint_bubble.gd" id="25_hint_bubble"]
 [ext_resource type="Texture2D" path="res://assets/icons/federation_rankings.svg" id="26_goals_icon"]
 [ext_resource type="PackedScene" path="res://scenes/hall_panel.tscn" id="27_hall"]
 
@@ -339,13 +340,6 @@ layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 
-[node name="HintLabel" type="Label" parent="Margin/Rows/Columns/Stage/StageArea/StageTop/BadgeRow"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 0
-theme_type_variation = &"StageHint"
-text = "Click the cube or press Space to turn it"
-
 [node name="StageOverlay" type="PanelContainer" parent="Margin/Rows/Columns/Stage/StageArea"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -627,6 +621,17 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("25_toast")
+
+[node name="HintBubble" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("25_hint_bubble")
 
 [node name="Banner" parent="." instance=ExtResource("23_banner")]
 unique_name_in_owner = true

@@ -60,6 +60,9 @@ scenes/goals_panel.tscn    class GoalsPanel (scripts/ui/goals_panel.gd, %GoalsPa
 scripts/ui/competition_view.gd  class CompetitionView (%Competitions, the Goals screen's 4th tab, 8.3b; hidden until the
                            Competition Circuit perk): register (tier chips, an event row per puzzle), running (clock, round,
                            "Take your attempt", the last round's result sheet), result. Rules: Game.enter_competition etc.
+scripts/ui/hint_bubble.gd  class HintBubble (%HintBubble in main.tscn): first-time hints (9.2): a bubble pointing at what
+                           Game.get_active_hints() names (Content.HINTS: show/done conditions, anchor), "Got it" / "Skip
+                           all hints"; main.gd's _refresh_hint picks the first whose anchor is on screen
 scripts/ui/toast.gd        class Toast (%Toast in main.tscn): small pops in the stage's corner for career moments (7.0b),
                            achievements (7.1b) and collection drops (7.3b): one at a time, same kinds merge, short queue
 scenes/settings_panel.tscn class SettingsPanel: sound, music mode, Jukebox, graphics, reduce motion, notation, reset save
@@ -115,7 +118,8 @@ scripts/ui/shaders/        stage_backdrop (radial glow) + contact_shadow .gdshad
                            (V.3: the desk background on main.tscn's %Background, High only)
 scripts/util/num.gd        class Num: number/time formatting (1.50K, 2h 1m)
 tests/test_runner.gd       Headless tests (any func test_* runs automatically)
-tools/run_tests.sh         Runs tests + a 120-frame smoke run of the main scene
+tools/run_tests.sh         Runs tests + a 120-frame smoke run of the main scene (TEST_ONLY=name: only matching tests, quick;
+                           a filtered run never prints "All good.", so it doesn't count for the commit gate)
 tools/screenshot.sh        PNGs of the main scene in preset states (see "Screenshots" below)
 tools/find_godot.sh        Shared by the tools/*.sh scripts: finds or downloads Godot
 tools/make_sfx.py          Synthesises assets/audio/sfx/*.wav (CC0, ours); edit and re-run to change a sound
@@ -150,7 +154,7 @@ docs/                      PLAN (why/how), ROADMAP (tasks), CHANGELOG, FEEDBACK,
    StageChipRow, TickerText, KeyHint, GoalBar, GoalLabel, GoalLabelDim, NewsPanel, NewsNew, NewsOld, GoldenButton,
    TimerGolden, ChoiceBadge, PerkOwned, PerkName, CounterLabel, CounterCaption, StatChip, StatRow, StatValue,
    StatValueAccent, StatValueGold, StatUnit, IconButton, CostBar, CostBarDim, Pip, PipReady, PipOn, TileFrame, CountBubble,
-   Banner, BannerTitle, BannerSub, TitleRule, PerkBoard, ItemCard, Toast;
+   Banner, BannerTitle, BannerSub, TitleRule, PerkBoard, ItemCard, Toast, HintBubble;
    PerkTree holds the tree's line colours), or add
    a new variation (and show it in the style gallery, `scenes/dev/style_gallery.tscn`; a test checks).
 9. **Taps:** clicking the puzzle, the `tap` input action (Space / Enter, no repeat when held), or a turn of the main
@@ -251,6 +255,7 @@ COMPS=running bash tools/screenshot.sh /tmp/shots endgame        # Goals' Compet
 CHALLENGE=pick bash tools/screenshot.sh /tmp/shots endgame       # the Compete screen's "Next run" column: pick|running (8.4) -> endgame_challengepick.png
 HALL=1 bash tools/screenshot.sh /tmp/shots endgame                # the Hall of Fame screen (8.6) -> endgame_hall.png
 LEGACY=1 bash tools/screenshot.sh /tmp/shots endgame              # the Legacy perk tree (8.7) -> endgame_legacy.png
+HINT=upgrades bash tools/screenshot.sh /tmp/shots mid             # a first-time hint (9.2): a Content.HINTS id -> mid_hintupgrades.png
 TURNS=1 bash tools/screenshot.sh /tmp/shots mid                   # your own key turns on the main cube + streak (S.7) -> mid_turns.png
 GALLERY=all bash tools/screenshot.sh /tmp/shots                   # the style gallery (V.0): kit | parts | all -> gallery_kit.png
 GALLERY=kit FONT=/path/Rubik.ttf bash tools/screenshot.sh /tmp/shots  # ...with a candidate display font -> gallery_kit_Rubik.png

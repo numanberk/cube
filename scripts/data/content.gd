@@ -1023,6 +1023,45 @@ const CAREER_V18 := ["first_gold", "first_museum", "third_title", "first_ai", "f
 		"tenth_title", "first_quantum"]
 
 
+## First-time hints (9.2): short, skippable pointers for a new player, one at a time, in this order. A hint shows while
+## its "show" condition is true and it isn't done; it is done for good once its "done" condition is true, the player
+## dismisses it ("Got it"), or skips every hint. "done" may also be a list: done when any of them is. Conditions (GameState.is_hint_condition_met): moves / solves (lifetime,
+## >= value), played (seconds with the game open >= value), can_buy_helper (the first helper is affordable), helpers (owned in total >= value), can_buy_upgrade (an
+## upgrade is on offer and affordable), upgrades (owned >= value), can_unlock_puzzle, puzzles (unlocked >= value),
+## achievements (earned >= value), compete_visible, and event (done when the UI reports it: Game.note_hint_event).
+## "anchor" says what the bubble points at (main.gd): stage, helper, upgrades_tab, puzzle, solve_button, goals_button,
+## compete_button; a hint whose anchor isn't on screen waits and the next one shows. Saved as ids (save v26); a save from before v26 starts with HINTS_V26 done (a veteran needs none).
+const HINTS: Array[Dictionary] = [
+	{"id": "tap", "text": "Click the cube or press Space to turn it. Every few turns make a solve.",
+		"show": {"type": "moves", "value": 0.0}, "anchor": "stage",
+		"done": [{"type": "moves", "value": 30.0}, {"type": "played", "value": 45.0}]},  # a non-tapper still moves on
+	{"id": "first_helper", "text": "Hire a Cubing Friend: the first one is free, and they turn the cube for you, even while you're away.",
+		"show": {"type": "can_buy_helper"}, "done": {"type": "helpers", "value": 1.0}, "anchor": "helper"},
+	{"id": "upgrades", "text": "Upgrades are here: one-time buys that multiply your moves.",
+		"show": {"type": "can_buy_upgrade"}, "done": {"type": "event", "event": "upgrades_tab"}, "anchor": "upgrades_tab"},
+	{"id": "puzzle", "text": "A new puzzle is ready to unlock. Every puzzle you own solves at the same time.",
+		"show": {"type": "can_unlock_puzzle"}, "done": {"type": "puzzles", "value": 2.0}, "anchor": "puzzle"},
+	{"id": "solve_station", "text": "Solve it yourself: scramble, time and solve the cube with your keyboard for records and boosts.",
+		"show": {"type": "solves", "value": 200.0}, "done": {"type": "event", "event": "solve_station"},
+		"anchor": "solve_button"},
+	{"id": "goals", "text": "You earned an achievement! Goals has your achievements, the collection and your stats.",
+		"show": {"type": "achievements", "value": 1.0}, "done": {"type": "event", "event": "goals"},
+		"anchor": "goals_button"},
+	{"id": "compete", "text": "You can compete now: a World Championship trades this run for trophies that boost every run after.",
+		"show": {"type": "compete_visible"}, "done": {"type": "event", "event": "compete"}, "anchor": "compete_button"},
+]
+
+## The hints that existed in save v26: an older save starts with them done.
+const HINTS_V26 := ["tap", "first_helper", "upgrades", "puzzle", "solve_station", "goals", "compete"]
+
+
+static func get_hint(id: String) -> Dictionary:
+	for def: Dictionary in HINTS:
+		if def["id"] == id:
+			return def
+	return {}
+
+
 static func get_career_moment(id: String) -> Dictionary:
 	for def: Dictionary in CAREER:
 		if def["id"] == id:

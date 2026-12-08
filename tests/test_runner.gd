@@ -11,9 +11,10 @@ var _current := ""
 
 func _initialize() -> void:
 	await process_frame  # the tree only runs _ready() on added nodes once the main loop has started
+	var only := OS.get_environment("TEST_ONLY")  # e.g. TEST_ONLY=hint: only tests whose name contains it (quick runs)
 	for method: Dictionary in get_method_list():
 		var method_name: String = method["name"]
-		if method_name.begins_with("test_"):
+		if method_name.begins_with("test_") and (only == "" or method_name.contains(only)):
 			_current = method_name
 			await call(method_name)  # tests may await frames
 	print("\n%d checks, %d failed" % [_checks, _failures])
@@ -3839,6 +3840,101 @@ func test_news_events_from_game() -> void:
 	g.record_hand_solve("3x3", 11.0, "", 50)
 	check(pbs.size() == 2 and pbs[0][1] and pbs[1][1], "a first solve and a faster one are PBs; a slower one isn't (%s)" % [pbs])
 	g.free()
+
+
+func test_hint_data() -> void:
+	# Task 9.2: every first-time hint has a unique id, text, known conditions and anchor; HINTS_V26 lists real ones.
+	var ids := {}
+	var types := ["moves", "played", "solves", "can_buy_helper", "helpers", "can_buy_upgrade", "upgrades", "can_unlock_puzzle",
+			"puzzles", "achievements", "compete_visible", "event"]
+	for def: Dictionary in Content.HINTS:
+		var id: String = def["id"]
+		check(not ids.has(id), "hint ids are unique (%s)" % id)
+		ids[id] = true
+		check(String(def["text"]).length() > 10 and String(def["text"]).length() <= 120, "%s: a short line" % id)
+		check(Content.get_hint(id) == def, "get_hint finds %s" % id)
+		var conds: Array = [def["show"]] + (def["done"] if typeof(def["done"]) == TYPE_ARRAY else [def["done"]])
+		for cond: Dictionary in conds:
+			check(types.has(String(cond.get("type", ""))), "%s: %s is a known condition" % [id, cond])
+		check(String((def["show"] as Dictionary)["type"]) != "event", "%s shows on state, not on an event" % id)
+		check(["stage", "helper", "upgrades_tab", "puzzle", "solve_button", "goals_button", "compete_button"].has(def["anchor"]),
+				"%s: a known anchor" % id)
+	for id: String in Content.HINTS_V26:
+		check(ids.has(id), "HINTS_V26's %s exists" % id)
+
+
+func test_first_time_hints() -> void:
+	# Task 9.2: a fresh save shows the hints once, in order; dismissed, done or skipped, they never come back.
+	var g := new_game()
+	check(g.get_active_hint().get("id", "") == "tap", "a new player first sees how to tap")
+	g.dismiss_hint("tap")
+	check(g.get_active_hint().get("id", "") == "first_helper", "dismissed: next, the free first Friend")
+	var friend_cost := maxf(1.0, g.get_building_cost(Content.BUILDINGS[0]["id"]))
+	check(g.buy_building(Content.BUILDINGS[0]["id"]), "buying it...")
+	check(g.get_active_hint().get("id", "") != "first_helper", "...is doing the hint")
+	g.check_hints()
+	check(g.hints_done.has("first_helper"), "...and once checked it's done for good")
+	g.buildings[Content.BUILDINGS[0]["id"]] = 0
+	g.cheat_add_solves(friend_cost * 3.0)
+	check(g.get_active_hint().get("id", "") != "first_helper", "a new run with no helpers doesn't bring it back")
+	# Upgrades: done by opening the tab (an event), not by owning one.
+	g.cheat_add_solves(1e9)
+	check(g.get_active_hint().get("id", "") == "upgrades", "an affordable upgrade: \"Upgrades are here\" (got %s)" % g.get_active_hint().get("id", ""))
+	g.note_hint_event("upgrades_tab")
+	check(not g.hints_done.has("puzzle") and g.get_active_hint().get("id", "") == "puzzle", "the Upgrades tab opened: on to the puzzle")
+	g.unlock_puzzle(g.get_next_locked_puzzle())
+	check(g.get_active_hint().get("id", "") == "solve_station", "a second puzzle: the Solve Station's turn")
+	g.note_hint_event("solve_station")
+	var before := g.hints_done.size()
+	g.note_hint_event("nothing")
+	check(g.hints_done.size() == before, "an unknown event changes nothing")
+	var idle := new_game()
+	idle.update_play_time(60.0)
+	check(idle.get_active_hint().get("id", "") == "first_helper", "a minute without tapping: the free Friend's hint comes")
+	idle.free()
+	# Every hint is evaluated in data order, and the tap hint is done by moves alone.
+	var h := new_game()
+	h.total_moves = 30.0
+	check(h.get_active_hint().get("id", "") != "tap", "30 moves made: no tap hint")
+	h.check_hints()
+	check(h.hints_done.has("tap"), "...and it's done")
+	h.skip_hints()
+	h.cheat_add_solves(1e9)
+	check(h.get_active_hint().is_empty(), "skipped: no hint ever shows")
+	# Saved, damaged, kept through a championship, cleared by a wipe; old saves start with them done.
+	var data := g.get_save_data()
+	check((data["hints"]["done"] as Array).has("upgrades") and not bool(data["hints"]["off"]), "hints are saved")
+	data["hints"]["done"] = ["tap", "banana", 3]
+	var loaded := new_game()
+	loaded.apply_save_data(JSON.parse_string(JSON.stringify(data)), float(data["saved_at"]))
+	check(loaded.hints_done.keys() == ["tap"], "unknown ids are dropped (%s)" % [loaded.hints_done.keys()])
+	data["hints"] = {"done": [], "off": true}
+	loaded.apply_save_data(JSON.parse_string(JSON.stringify(data)), float(data["saved_at"]))
+	check(loaded.hints_off, "skipping is saved")
+	loaded.free()
+	var champ := new_game()
+	champ.dismiss_hint("tap")
+	champ.cheat_add_solves(champ.solves_for_trophies(1) * 2.0)
+	check(champ.compete() > 0, "a championship...")
+	check(champ.hints_done.has("tap"), "...keeps the hints")
+	champ.reset_state()
+	check(champ.hints_done.is_empty() and not champ.hints_off, "a wipe brings them back")
+	champ.free()
+	var v25 := g.get_save_data()
+	v25["version"] = 25
+	v25.erase("hints")
+	v25["total_moves"] = 50.0
+	var old := new_game()
+	old.apply_save_data(JSON.parse_string(JSON.stringify(v25)), float(v25["saved_at"]))
+	check(old.get_active_hint().is_empty() and old.hints_done.size() == Content.HINTS_V26.size(),
+			"v25 → v26: a player who has played sees no hints")
+	v25["total_moves"] = 0.0
+	old.reset_state()
+	old.apply_save_data(JSON.parse_string(JSON.stringify(v25)), float(v25["saved_at"]))
+	check(old.hints_done.is_empty(), "...a save with no move yet still gets them")
+	old.free()
+	g.free()
+	h.free()
 
 
 func test_career_data() -> void:
@@ -8028,12 +8124,35 @@ func test_main_screen_declutter() -> void:
 	for child in stage.get_children():
 		names.append(child.name)
 	check(names == (["StageArea"] as Array[String]), "nothing under the stage: the shelf is on it too (got %s)" % [names])
-	for path: String in ["%StageChips", "%MoveTicker", "%GoalCard", "%TeamBest", "%HintLabel", "%Shelf"]:
+	for path: String in ["%StageChips", "%MoveTicker", "%GoalCard", "%TeamBest", "%Shelf"]:
 		check(main.get_node("%StageArea").is_ancestor_of(main.get_node(path)), "%s sits on the stage" % path)
 	check(main.get_node_or_null("%StatsLabel") == null, "no Lifetime line under the cube")
 	check((main.get_node("%SolvesBox") as Control).tooltip_text.contains("Lifetime: "), "Lifetime is in the Solves tooltip")
-	var hint: Label = main.get_node("%HintLabel")
-	check(hint.visible, "a new player sees the first-time hint")
+	var hint: HintBubble = main.get_node("%HintBubble")
+	check(hint.is_showing() and hint.hint_id == "tap", "a new player sees the first-time hint (9.2)")
+	await process_frame  # laid out
+	main._refresh()
+	var stage_rect := (main.get_node("%StageArea") as Control).get_global_rect()
+	check(stage_rect.grow(2.0).encloses(hint.get_card_rect()), "...on the stage (%s in %s)" % [hint.get_card_rect(), stage_rect])
+	hint.dismissed.emit("tap")
+	check(game.hints_done.has("tap") and hint.hint_id != "tap", "\"Got it\" closes it for good")
+	await process_frame
+	main._refresh()
+	check(hint.hint_id == "first_helper" and hint.get_card_rect().intersects(main.get_node("%Tabs").get_global_rect()),
+			"an affordable Friend: the hint points at the shop")
+	(main.get_node("%Tabs") as TabContainer).current_tab = 1
+	main._refresh()
+	check(game.hints_done.has("upgrades"), "opening the Upgrades tab does the Upgrades hint")
+	(main.get_node("%Tabs") as TabContainer).current_tab = 0
+	main.get_node("%SettingsPanel").open()
+	main._refresh()
+	check(not hint.is_showing(), "hidden while a panel is open")
+	main.get_node("%SettingsPanel").close()
+	hint.skipped.emit()
+	main._refresh()
+	check(not hint.is_showing() and game.hints_off, "\"Skip all hints\" ends them")
+	game.reset_state()
+	main._refresh()
 	check((main.get_node("%ProgressLabel") as Control).tooltip_text.contains("drag to look around"),
 			"the how-to stays in the goal card's tooltip")
 	check((main.get_node("%PuzzleView") as Control).tooltip_text == "", "no tooltip pops up over the puzzle itself")
@@ -8059,7 +8178,7 @@ func test_main_screen_declutter() -> void:
 			"once affordable, the Unlock button appears and the cost stays")
 	check(is_equal_approx((main.get_node("%Shelf") as Control).get_combined_minimum_size().y, shelf_height),
 			"...without the shelf changing height (%s → %s)" % [shelf_height, (main.get_node("%Shelf") as Control).get_combined_minimum_size().y])
-	check(not hint.visible, "after a while the first-time hint goes away")
+	check(hint.hint_id != "tap", "after a while the tap hint goes away (it's done)")
 	# The goal card sits on the stage, so the puzzle is framed between it and the bottom strip, a little zoomed in.
 	await process_frame
 	await process_frame

@@ -41,7 +41,7 @@ signal golden_expired
 signal golden_finished(success: bool, buff: Dictionary)  ## a hand solve was recorded, edited or deleted (Solve Station)
 
 const SAVE_PATH := "user://save.json"
-const SAVE_VERSION := 25  ## v2 (4.2): parallel puzzles; v3 (4.6): mastery; v4 (5.1): methods; v5 (S.2): solve records;
+const SAVE_VERSION := 26  ## v2 (4.2): parallel puzzles; v3 (4.6): mastery; v4 (5.1): methods; v5 (S.2): solve records;
                           ## v6 (S.6): Golden Scramble timer + active buff; v7 (S.4): algorithm drill records;
                           ## v8 (S.5): daily scramble results + reward; v9 (5.6): Algorithm Lab research;
                           ## v10 (6.2): World Championships (trophies, run Solves, puzzles reached); v11 (6.3): trophy perks;
@@ -52,7 +52,7 @@ const SAVE_VERSION := 25  ## v2 (4.2): parallel puzzles; v3 (4.6): mastery; v4 (
                           ## v20 (8.3b): Competition Circuit is buyable (granted to owners of its child perks);
                           ## v21 (8.4): challenge runs (running, next, done); v22 (8.4b): host cities (venue, next_venue);
                           ## v23 (8.5): Coach rules; v24 (8.6): Hall of Fame (Legacy points, the cycle's trophies);
-                          ## v25 (8.7): Legacy perks
+                          ## v25 (8.7): Legacy perks; v26 (9.2): first-time hints done / skipped
 const AUTOSAVE_INTERVAL := 10.0
 const MAX_OFFLINE_SECONDS := 8.0 * 3600.0  ## the base offline cap; "offline_hours" perks add to it (get_offline_cap_seconds)
 const MIN_OFFLINE_SECONDS := 10.0
@@ -101,6 +101,8 @@ var automation_paused := false   ## set by the UI while "Welcome back" is open: 
 var auto_compete_held := false   ## set by the UI while a hand solve or the Compete screen is open: no auto-Compete
 var _automation_timer := 0.0
 var career_seen: Dictionary = {}  ## Content.CAREER ids that already fired (7.0a, saved; kept through championships)
+var hints_done: Dictionary = {}   ## Content.HINTS ids done or dismissed (9.2, saved; kept through every prestige)
+var hints_off := false            ## the player skipped every first-time hint (9.2, saved)
 var _career_timer := 0.0  ## also times the once-a-second achievement check
 var achievements: Dictionary = {}  ## achievement ids earned (7.1a, saved; kept through championships): id -> true
 var collection: Dictionary = {}       ## Cube Collection (7.3a, saved; kept through championships): item id -> stars (1..max)
@@ -197,6 +199,7 @@ func _process(delta: float) -> void:
 	if _career_timer >= 1.0:  # lifetime Solves grow without a purchase, so the career is also checked once a second
 		_career_timer = 0.0
 		check_career()
+		check_hints()
 		stats["best_solves_per_second"] = maxf(float(stats["best_solves_per_second"]), get_solves_per_second())
 		check_achievements()  # achievements only here (7.1a): a toast a second late is fine, and nothing else waits on them
 	_competition_timer += delta
@@ -1402,6 +1405,103 @@ func _cheapest_helper() -> String:
 				best = def["id"]
 				best_cost = cost
 	return best
+
+
+# --- First-time hints (task 9.2) ----------------------------------------------------------
+
+## Marks every Content.HINTS hint whose "done" condition is true as done for good (once a second).
+## So a hint never comes back when its "show" turns true again later (e.g. a new run with no helpers).
+func check_hints() -> void:
+	for def: Dictionary in Content.HINTS:
+		if not hints_done.has(def["id"]) and _is_hint_done_now(def):
+			hints_done[def["id"]] = true
+
+
+## The hints that could show now, in Content.HINTS order: not done, "show" true; [] if hints are skipped. The UI shows
+## the first whose anchor is on screen (and none while an overlay is open).
+func get_active_hints() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if hints_off:
+		return out
+	for def: Dictionary in Content.HINTS:
+		if not hints_done.has(def["id"]) and not _is_hint_done_now(def) and is_hint_condition_met(def.get("show", {})):
+			out.append(def)
+	return out
+
+
+## The first of get_active_hints(), or {}.
+func get_active_hint() -> Dictionary:
+	var hints := get_active_hints()
+	return hints[0] if not hints.is_empty() else {}
+
+
+## A hint's "done": one condition, or a list (any of them).
+func _is_hint_done_now(def: Dictionary) -> bool:
+	var done: Variant = def.get("done", {})
+	if typeof(done) == TYPE_ARRAY:
+		for cond: Dictionary in done:
+			if is_hint_condition_met(cond):
+				return true
+		return false
+	return is_hint_condition_met(done)
+
+
+## The player closed a hint ("Got it"): it never shows again.
+func dismiss_hint(id: String) -> void:
+	if not Content.get_hint(id).is_empty():
+		hints_done[id] = true
+
+
+## The player skipped every first-time hint.
+func skip_hints() -> void:
+	hints_off = true
+
+
+## The UI reports something the player did (Content.HINTS "event" conditions: upgrades_tab, solve_station, goals,
+## compete): every hint done by that event is done.
+func note_hint_event(event: String) -> void:
+	for def: Dictionary in Content.HINTS:
+		var done: Variant = def.get("done", {})
+		for cond: Dictionary in (done if typeof(done) == TYPE_ARRAY else [done]):
+			if String(cond.get("type", "")) == "event" and String(cond.get("event", "")) == event:
+				hints_done[def["id"]] = true
+
+
+## Is a hint's "show" or "done" condition true now (see Content.HINTS)? "event" is never true here: only
+## note_hint_event marks those done.
+func is_hint_condition_met(cond: Dictionary) -> bool:
+	var value := float(cond.get("value", 0.0))
+	match String(cond.get("type", "")):
+		"moves":
+			return total_moves >= value
+		"played":
+			return float(stats.get("time_played", 0.0)) >= value
+		"solves":
+			return total_solves >= value
+		"can_buy_helper":
+			var first: String = Content.BUILDINGS[0]["id"]
+			return is_building_allowed(first) and solves >= get_building_cost(first)
+		"helpers":
+			var owned := 0
+			for id: String in buildings:
+				owned += int(buildings[id])
+			return float(owned) >= value
+		"can_buy_upgrade":
+			for def: Dictionary in Content.UPGRADES:
+				if is_upgrade_available(def["id"]) and solves >= float(def["cost"]):
+					return true
+			return false
+		"upgrades":
+			return float(upgrades.size()) >= value
+		"can_unlock_puzzle":
+			return can_unlock_puzzle(get_next_locked_puzzle())
+		"puzzles":
+			return float(unlocked_puzzles.size()) >= value
+		"achievements":
+			return float(achievements.size()) >= value
+		"compete_visible":
+			return is_compete_visible()
+	return false
 
 
 # --- Career moments (task 7.0a) ---------------------------------------------------------
@@ -3636,6 +3736,8 @@ func reset_state() -> void:
 	trophies = 0
 	perks.clear()
 	career_seen.clear()
+	hints_done.clear()
+	hints_off = false
 	_career_timer = 0.0
 	achievements.clear()
 	stats = _new_stats()
@@ -3704,6 +3806,7 @@ func get_save_data() -> Dictionary:
 		"automation": automation.duplicate(),
 		"coach": coach_rules.duplicate(true),
 		"career": career_seen.keys(),
+		"hints": {"done": hints_done.keys(), "off": hints_off},
 		"achievements": achievements.keys(),
 		"stats": stats.duplicate(true),
 		"collection": {"items": collection.duplicate(), "pity": collection_pity.duplicate()},
@@ -3825,6 +3928,14 @@ func apply_save_data(data: Dictionary, now: float) -> void:
 		for id: Variant in saved_career:
 			if not Content.get_career_moment(str(id)).is_empty():
 				career_seen[str(id)] = true
+	var saved_hints: Variant = data.get("hints", {})
+	if typeof(saved_hints) == TYPE_DICTIONARY:
+		hints_off = bool((saved_hints as Dictionary).get("off", false))
+		var hints_list: Variant = (saved_hints as Dictionary).get("done", [])
+		if typeof(hints_list) == TYPE_ARRAY:
+			for id: Variant in hints_list:
+				if not Content.get_hint(str(id)).is_empty():
+					hints_done[str(id)] = true
 	var saved_achievements: Variant = data.get("achievements", [])
 	if typeof(saved_achievements) == TYPE_ARRAY:
 		for id: Variant in saved_achievements:
@@ -4197,6 +4308,13 @@ func _migrate(data: Dictionary) -> Dictionary:
 		if typeof(hall) == TYPE_DICTIONARY and not (hall as Dictionary).has("perks"):
 			hall["perks"] = []
 		data["version"] = 25
+	if int(data["version"]) < 26:
+		# v26 adds first-time hints (9.2): a save from before them has played already, so they start done.
+		# A save that never made a move is a new player all the same (it gets them).
+		if not data.has("hints"):
+			var veteran := float(data.get("total_moves", 0.0)) > 0.0
+			data["hints"] = {"done": Content.HINTS_V26.duplicate() if veteran else [], "off": false}
+		data["version"] = 26
 	return data
 
 

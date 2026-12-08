@@ -13,7 +13,7 @@ Claim a task here *before* writing code and push the claim to `main`; remove the
 
 | Task | Branch | Since | Own files | Shared files touched | Save |
 |---|---|---|---|---|---|
-| 9.2, 9.3, 10.1 (tech), 10.4 (automated part), Helper Promotion (owner, 2026-12-08: build everything that needs no decision, in order) | claude/trusting-thompson-aewzt6 | 2026-12-08 | scripts/ui/hints*, scenes/credits_panel.tscn, scripts/ui/credits_panel.gd, export_presets.cfg | game.gd, main.gd, main.tscn, content.gd, test_runner.gd, screenshot.sh | yes |
+| 9.2, 9.3, 10.1 (tech), 10.4 (automated part), Helper Promotion (owner, 2026-12-08: build everything that needs no decision, in order) | claude/trusting-thompson-aewzt6 | 2026-12-08 | scripts/ui/hint_bubble.gd, scripts/data/credits_data.gd, scenes/credits_panel.tscn, scripts/ui/credits_panel.gd, export_presets.cfg | game.gd, main.gd, main.tscn, content.gd, ui/theme.tres, test_runner.gd, screenshot.sh/.gd, style_gallery.gd, settings_panel, CLAUDE.md | yes |
 
 *(2026-11-12, owner: the R.6a row (claimed 2026-11-07) and the earlier V.4 row (2026-11-11, session not reachable)
 were removed as stale: neither had pushed any work. R.6a is free again; V.4 was finished the same day.)*
@@ -659,8 +659,10 @@ Small tasks; any order, but 7.6 needs a save change. D18 answered (owner, 2026-1
 - [x] **9.1 Resolution pass:** 1280×720, 1920×1080 and 2560×1440; final background and layout tweaks.
       *Done when:* there are screenshots at all three sizes.
       *(Done 2026-11-12 with V.9: `docs/screenshots/V.9-identity/` (1080p/1440p as JPEG); nothing needed moving.)*
-- [ ] **9.2 First-time hints:** short, skippable hints ("Click the cube", "Buy your first Friend", "Upgrades are here").
+- [x] **9.2 First-time hints:** short, skippable hints ("Click the cube", "Buy your first Friend", "Upgrades are here").
       *Done when:* a fresh save shows them once, and they never show again after being dismissed or done.
+      *(Done 2026-12-08: 7 hints as data (Content.HINTS), a bubble pointing at each, "Got it" / "Skip all hints"; save
+      v26. Shots: `docs/screenshots/9.2-hints/`.)*
 - [ ] **9.3 Credits screen:** in-game list of every asset and track with its license (required for CC-BY).
       *Done when:* it matches `assets/CREDITS.md` (a test compares them).
 - [ ] **9.4 Final music and mix [D8]:** final tracks in, loudness matched (~−16 LUFS music, SFX balanced against it).

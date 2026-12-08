@@ -38,7 +38,6 @@ const TEXT_SAMPLES := [
 	[&"FaintLabel", "Lifetime: 6.00K solves"],
 	[&"HintLabel", "Click the cube or press Space: +4 moves"],
 	[&"StageBadge", "Team best 0.21 s  ·  Robot record pace"],
-	[&"StageHint", "Click the cube or press Space to turn it"],
 	[&"TickerLabel", "R U R' U' F2"],
 	[&"GoalLabel", "Practice Partners I — ready"],
 	[&"GoalLabelDim", "3×3 Mastery 5  ·  3s"],
@@ -341,6 +340,11 @@ func _build_parts(columns: HBoxContainer) -> void:
 	toast_text.add_child(_label("Toast: Solver V", &"CardLine"))
 	toast.add_child(toast_text)
 	moments.add_child(toast)
+	var hint := PanelContainer.new()  # 9.2's first-time hint bubble
+	hint.theme_type_variation = &"HintBubble"
+	hint.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	hint.add_child(_label("HintBubble: Upgrades are here", &"CardLine"))
+	moments.add_child(hint)
 	var item_card := PanelContainer.new()
 	item_card.theme_type_variation = &"ItemCard"
 	item_card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
