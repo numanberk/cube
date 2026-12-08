@@ -1256,6 +1256,55 @@ func test_content_icons_exist() -> void:
 			check(credits.contains("assets/icons/" + file_name), "%s is credited in assets/CREDITS.md" % file_name)
 
 
+func test_windows_export_preset() -> void:
+	# Task 10.1: the "Windows Desktop" preset makes a 64-bit .exe with the .pck inside, our icon and version, leaves the
+	# dev-only folders out and packs the non-resource files the game reads (the Credits screen's CREDITS.md and font
+	# licenses, 9.3).
+	var presets := ConfigFile.new()
+	check(presets.load("res://export_presets.cfg") == OK, "export_presets.cfg loads")
+	check(presets.get_value("preset.0", "platform", "") == "Windows Desktop", "preset 0 is Windows Desktop")
+	check(presets.get_value("preset.0.options", "binary_format/architecture", "") == "x86_64", "64-bit")
+	check(presets.get_value("preset.0.options", "binary_format/embed_pck", false), "one .exe, the .pck inside")
+	check(String(presets.get_value("preset.0", "export_path", "")).begins_with("builds/"), "exports into the ignored builds/")
+	var icon := String(presets.get_value("preset.0.options", "application/icon", ""))
+	check(icon.ends_with(".ico") and FileAccess.file_exists(icon), "a .ico icon (%s)" % icon)
+	var ico := FileAccess.get_file_as_bytes(icon)
+	check(ico.size() > 6 and ico.decode_u16(2) == 1 and ico.decode_u16(4) >= 6, "...a real icon with every size (%d)" % ico.decode_u16(4))
+	check(String(presets.get_value("preset.0.options", "application/file_version", "x")) == "",
+			"the .exe's version is project.godot's (config/version)")
+	check(String(ProjectSettings.get_setting("application/config/version", "")).count(".") == 2, "project.godot has a version")
+	check(ProjectSettings.get_setting("application/config/windows_native_icon", "") == icon, "...and the window uses the .ico on Windows")
+	var include := String(presets.get_value("preset.0", "include_filter", "")).split(",")
+	var exclude := String(presets.get_value("preset.0", "exclude_filter", "")).split(",")
+	var trimmed := func(list: PackedStringArray) -> Array: return Array(list).map(func(f: String) -> String: return f.strip_edges())
+	for needed: String in ["assets/CREDITS.md", "assets/fonts/*.txt"]:
+		check(trimmed.call(include).has(needed), "it packs %s" % needed)
+	for dev: String in ["scenes/dev/*", "scripts/dev/*", "tools/*", "tests/*", "docs/*"]:
+		check(trimmed.call(exclude).has(dev), "it leaves out %s" % dev)
+	# Nothing the game runs points into a folder the export leaves out.
+	var dirs: Array[String] = ["res://scenes", "res://scripts", "res://ui"]
+	while not dirs.is_empty():
+		var dir: String = dirs.pop_back()
+		if dir.ends_with("/dev"):
+			continue
+		for sub in DirAccess.get_directories_at(dir):
+			dirs.append(dir.path_join(sub))
+		for file_name in DirAccess.get_files_at(dir):
+			if file_name.get_extension() in ["gd", "tscn", "tres"]:
+				var text := FileAccess.get_file_as_string(dir.path_join(file_name))
+				for gone: String in ["res://tools/", "res://tests/", "res://scenes/dev/", "res://scripts/dev/", "StyleGallery"]:
+					check(not text.contains(gone), "%s doesn't use %s (not exported)" % [file_name, gone])
+	# The version in the corner of the main screen.
+	var game: GameState = root.get_node("Game")
+	game.persistence_enabled = false
+	game.reset_state()
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	check((main.get_node("%VersionLabel") as Label).text == "v" + String(ProjectSettings.get_setting("application/config/version")),
+			"the version is in the corner (set from project.godot: the scene says \"v?\")")
+	main.free()
+
+
 func test_credits_screen() -> void:
 	# Task 9.3: the Credits screen shows assets/CREDITS.md itself (CreditsData), so they always match: every asset file
 	# in the game has a row, every row names a real file and a license, and the screen shows every row.
@@ -1280,7 +1329,7 @@ func test_credits_screen() -> void:
 		for sub in DirAccess.get_directories_at("res://" + dir):
 			dirs.append(dir.path_join(sub))
 		for file_name in DirAccess.get_files_at("res://" + dir):
-			if file_name.get_extension() in ["ttf", "otf", "svg", "png", "jpg", "webp", "wav", "ogg", "mp3"]:
+			if file_name.get_extension() in ["ttf", "otf", "svg", "png", "jpg", "webp", "ico", "wav", "ogg", "mp3"]:
 				check(files.has(dir.path_join(file_name)), "%s has a row on the Credits screen" % dir.path_join(file_name))
 	var everything := JSON.stringify(sections)
 	for jargon: String in ["(V.", "tools/", "D8", "Dev note"]:

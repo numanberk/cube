@@ -345,6 +345,7 @@ func _build_parts(columns: HBoxContainer) -> void:
 	hint.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	hint.add_child(_label("HintBubble: Upgrades are here", &"CardLine"))
 	moments.add_child(hint)
+	moments.add_child(_label("VersionLabel: v0.1.0", &"VersionLabel"))  # 10.1: the build's version in the corner
 	var item_card := PanelContainer.new()
 	item_card.theme_type_variation = &"ItemCard"
 	item_card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN

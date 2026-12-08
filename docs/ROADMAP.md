@@ -673,6 +673,10 @@ Small tasks; any order, but 7.6 needs a save change. D18 answered (owner, 2026-1
 
 ## Phase 10 — Release
 - [ ] **10.1 Windows export [D2]:** export preset (exclude the dev-only `scenes/dev/*` and `scripts/dev/*`), `.ico` icon, version in the corner, 64-bit build.
+      *(2026-12-08: everything but the name is done: `export_presets.cfg`, `tools/export.sh` (a 64-bit
+      `builds/windows/CubeIdle.exe` built in the container), `icon.ico`, the version in the corner. **Waiting for D2**
+      (the final name: `config/name`, the preset's product name and the wordmark change with it). Not run on Windows yet:
+      10.4's fresh-install test is the first run there.)*
 - [ ] **10.2 itch.io [D4]:** page text, screenshots, `butler` upload, a feedback link.
 - [ ] **10.3 Steam (optional) [D4]:** Steamworks ($100 per game), store page, capsule art, GodotSteam for achievements and
       cloud saves. GodotSteam is an addon, so log it in the CHANGELOG.

@@ -39,6 +39,7 @@ var _lamp_center := Vector2(-1.0, -1.0)  ## last lamp_center sent to the backgro
 @onready var streak_chip: StatChip = %StreakChip
 @onready var golden_button: Button = %GoldenButton
 @onready var hint_bubble: HintBubble = %HintBubble
+@onready var version_label: Label = %VersionLabel
 @onready var settings_button: Button = %SettingsButton
 @onready var settings_panel: SettingsPanel = %SettingsPanel
 @onready var credits_panel: CreditsPanel = %CreditsPanel
@@ -157,6 +158,7 @@ func _ready() -> void:
 	perk_panel.perk_pressed.connect(func(id: String) -> void: Game.buy_perk(id))
 	solve_button.pressed.connect(func() -> void: solve_station.open(Game.get_focused_puzzle_id()))
 	hint_bubble.dismissed.connect(_on_hint_dismissed)
+	version_label.text = "v%s" % ProjectSettings.get_setting("application/config/version", "")  # 10.1: bug reports say which
 	settings_panel.credits_pressed.connect(open_credits)
 	hint_bubble.skipped.connect(_on_hint_skipped)
 	Settings.changed.connect(_on_setting_changed)

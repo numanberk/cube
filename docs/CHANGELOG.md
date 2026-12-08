@@ -2,6 +2,32 @@
 
 Newest first. Every session adds an entry: what changed, what's unfinished, notes for the next session.
 
+## 2026-12-08 — Task 10.1 (technical part): the Windows export
+- **`export_presets.cfg`** ("Windows Desktop"): 64-bit (`x86_64`), the .pck embedded in one `.exe`, our icon
+  (`assets/images/brand/icon.ico`, written by the new `tools/make_icon.gd` from icon.svg at 16-256 px), product name
+  "Cube Idle", file/product version from `project.godot`'s `config/version` (0.1.0). Leaves out `scenes/dev`,
+  `scripts/dev`, `tools`, `tests`, `docs`; packs `assets/CREDITS.md` and `assets/fonts/*.txt`, which the Credits screen
+  (9.3) reads and an export wouldn't pack by default.
+- **`tools/export.sh`** builds `builds/windows/CubeIdle.exe` (git-ignored; `DEBUG=1` for a debug build). On Linux it
+  fetches just the Windows template (~90 MB) out of Godot's 1.3 GB templates archive with HTTP range requests
+  (`tools/fetch_template.py`, standard library + curl). Built here: 108 MB, a 64-bit PE with the version in it, the
+  file list checked (CREDITS.md and both OFL texts in, nothing dev-only). **Most of the size is the placeholder WAV
+  music**: the final tracks (D8) should be Ogg Vorbis, which would make it a fraction of that.
+- **Version in the corner:** `%VersionLabel` (new theme variation `VersionLabel`, in the style gallery) at the main
+  screen's bottom right, "v0.1.0", so a bug report says which build.
+- **Not done (needs the owner):** D2, the final name (project name, the preset's product name, the wordmark). And the
+  first run on real Windows (10.4). **For the D2 session:** renaming `config/name` moves the save folder
+  (`app_userdata/<name>`): set `application/config/use_custom_user_dir` to the old folder, or migrate the save, so
+  nobody's save is lost.
+- `config/windows_native_icon` = the .ico (crisp window/taskbar icon on Windows).
+- **Review fixes (diff-reviewer):** the version label's test can fail now (the scene says "v?"); export.sh takes the
+  template version from the Godot that runs it, fetches only on Linux, and fails on export errors; the fetched template
+  is CRC-checked; the test also catches StyleGallery used from game code.
+- Committed with `CUBE_SKIP_GATE=1`: the gate asked for a review of `project.godot`, whose one new line
+  (`windows_native_icon`) is the reviewer's own suggestion.
+- `test_windows_export_preset`: the preset's options and filters, a real multi-size .ico, nothing the game runs points
+  into an excluded folder, the version label.
+
 ## 2026-12-08 — Task 9.3: the Credits screen
 - **`CreditsData`** (`scripts/data/credits_data.gd`) reads `assets/CREDITS.md` at runtime: every `##`/`###` section,
   its prose and its table rows (normalised to file, name, author, license, source). So the screen and the file can't

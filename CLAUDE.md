@@ -31,6 +31,9 @@ Full design: `docs/DESIGN.md`.
 
 ## Layout
 ```
+export_presets.cfg         "Windows Desktop" (10.1): 64-bit, .pck embedded, icon assets/images/brand/icon.ico (tools/make_icon.gd),
+                           version from config/version; leaves out scenes/dev, scripts/dev, tools, tests, docs; packs
+                           assets/CREDITS.md + assets/fonts/*.txt (the Credits screen reads them). `bash tools/export.sh`
 project.godot              Engine config; autoloads "Game", "Audio", "Settings" (in that order); input action "tap"
 default_bus_layout.tres    Audio buses: Master > Music, SFX
 scenes/main.tscn           The one screen (UI layout)
@@ -128,6 +131,9 @@ tools/find_godot.sh        Shared by the tools/*.sh scripts: finds or downloads 
 tools/make_sfx.py          Synthesises assets/audio/sfx/*.wav (CC0, ours); edit and re-run to change a sound
 tools/make_wordmark.py     Writes assets/images/brand/wordmark.svg (the name as Fredoka outlines) + icon.svg (V.9; needs
                            fontTools, dev only); tools/make_splash.gd renders brand/splash.png (the boot splash) from them
+tools/export.sh            Exports builds/windows/CubeIdle.exe (DEBUG=1: debug build); fetches only the Windows template
+                           (tools/fetch_template.py: one file out of the 1.3 GB templates archive, by HTTP ranges)
+tools/make_icon.gd         Writes assets/images/brand/icon.ico (16-256 px) from icon.svg; re-run after the icon changes
 tools/make_music.py        Synthesises the placeholder lo-fi loops in assets/audio/music/ (CC0, until decision D8)
 tools/simulate.sh          Balance bot (tools/simulator.gd) -> docs/BALANCE.md; run after any balance change
 tools/pacing.gd            PLAN §2 pacing targets as data; tests fail if one is missed (or newly met, see below)
@@ -157,7 +163,7 @@ docs/                      PLAN (why/how), ROADMAP (tasks), CHANGELOG, FEEDBACK,
    StageChipRow, TickerText, KeyHint, GoalBar, GoalLabel, GoalLabelDim, NewsPanel, NewsNew, NewsOld, GoldenButton,
    TimerGolden, ChoiceBadge, PerkOwned, PerkName, CounterLabel, CounterCaption, StatChip, StatRow, StatValue,
    StatValueAccent, StatValueGold, StatUnit, IconButton, CostBar, CostBarDim, Pip, PipReady, PipOn, TileFrame, CountBubble,
-   Banner, BannerTitle, BannerSub, TitleRule, PerkBoard, ItemCard, Toast, HintBubble;
+   Banner, BannerTitle, BannerSub, TitleRule, PerkBoard, ItemCard, Toast, HintBubble, VersionLabel;
    PerkTree holds the tree's line colours), or add
    a new variation (and show it in the style gallery, `scenes/dev/style_gallery.tscn`; a test checks).
 9. **Taps:** clicking the puzzle, the `tap` input action (Space / Enter, no repeat when held), or a turn of the main

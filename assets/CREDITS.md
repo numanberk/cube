@@ -21,6 +21,7 @@ Linietsky, Ariel Manzur. MIT License. Its full text and the licenses of the libr
 | `assets/images/ui/sticker.svg` | Icon sticker tile (greyscale, tinted per category in game; V.2) | Made for Cube Idle | CC0 |
 | `assets/images/brand/wordmark.svg` | "Cube Idle" wordmark (V.9): outlines of Fredoka SemiBold | Cube Idle (ours; tools/make_wordmark.py) | CC0 (ours). Made from Fredoka glyph outlines: logos and artwork made with an OFL font are not bound by the OFL (OFL FAQ); Fredoka itself stays SIL OFL 1.1 |
 | `assets/images/brand/icon.svg` | window/taskbar icon: an isometric sticker cube (V.9) | Cube Idle (ours; tools/make_wordmark.py) | CC0 |
+| `assets/images/brand/icon.ico` | the Windows icon, made from icon.svg (10.1; tools/make_icon.gd) | Cube Idle (ours) | CC0 |
 | `assets/images/brand/splash.png` | boot splash: the icon above the wordmark (V.9) | Cube Idle (ours; tools/make_splash.gd) | CC0 (ours; the wordmark: see above) |
 
 ## Audio
